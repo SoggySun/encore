@@ -27,7 +27,7 @@ struct ContentView: View {
                     .mask {
                         VStack(spacing: 0) {
                             Color.clear.frame(height: Self.topBarHeight - 8)
-                            LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
+                            LinearGradient(gradient: .easedFade(.black, opacity: 0...1), startPoint: .top, endPoint: .bottom)
                                 .frame(height: 26)
                             Color.black
                         }
@@ -137,14 +137,30 @@ struct ContentView: View {
                     .zIndex(5)
                 }
 
+                if model.showCommandMenu {
+                    Color.black.opacity(0.18)
+                        .onTapGesture { model.showCommandMenu = false }
+                        .transition(.opacity)
+                        .zIndex(4.5)
+                    VStack { CommandPalette().padding(.top, 90); Spacer() }
+                        .transition(.opacity.combined(with: .scale(scale: 0.97, anchor: .top)))
+                        .zIndex(4.6)
+                }
+
                 if let toast = model.toast {
-                    Text(toast)
-                        .font(.system(size: 13, weight: .medium))
-                        .padding(.horizontal, 16).padding(.vertical, 10)
-                        .glassPanel(20)
-                        .padding(.bottom, PlayerBar.height + 26)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                        .zIndex(3)
+                    HStack(spacing: 14) {
+                        Text(toast)
+                        if model.toastUndo != nil {
+                            Button("Undo") { model.undoToast() }
+                                .buttonStyle(.plain).foregroundStyle(Color.accentColor)
+                        }
+                    }
+                    .font(.system(size: 13, weight: .medium))
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .glassPanel(20)
+                    .padding(.bottom, PlayerBar.height + 26)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .zIndex(3)
                 }
             }
             .onContinuousHover(coordinateSpace: .local) { phase in
@@ -160,6 +176,7 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: .openMiniPlayer)) { _ in MiniPlayer.toggle(openWindow) }
         .onAppear { WindowOpener.open = openWindow }
         .animation(.spring(duration: 0.25, bounce: 0.15), value: search.visible)
+        .animation(.spring(duration: 0.25, bounce: 0.15), value: model.showCommandMenu)
         .sheet(isPresented: $model.showSignIn) { SignInView().appAccent() }
         .sheet(isPresented: $model.editingSidebar) { EditSidebarView().appAccent() }
         .sheet(isPresented: Binding(get: { model.newPlaylistFor != nil }, set: { if !$0 { model.newPlaylistFor = nil } })) {
@@ -270,7 +287,7 @@ struct SidebarView: View {
                 .mask {
                     VStack(spacing: 0) {
                         Color.black
-                        LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                        LinearGradient(gradient: .easedFade(.black, opacity: 0...1, reversed: true), startPoint: .top, endPoint: .bottom)
                             .frame(height: SidebarView.footerHeight + 6)
                     }
                 }

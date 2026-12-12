@@ -194,6 +194,8 @@ private struct AmbientLayerRepresentable: NSViewRepresentable {
 
 final class AmbientLayerView: NSView {
     var parallax: CGFloat = 1
+    // Decoration only: let clicks and drags reach the SwiftUI views and gestures above.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
     private let veil = CALayer()
     private let fallback = CAGradientLayer()
     private var group: CALayer?
@@ -657,6 +659,19 @@ struct AppAccent: ViewModifier {
     }
 }
 extension View { func appAccent() -> some View { modifier(AppAccent()) } }
+
+extension Gradient {
+    /// `color` fading along an ease-in-out curve: a plain two-stop fade shows a hard
+    /// line where it starts and ends.
+    static func easedFade(_ color: Color, opacity o: ClosedRange<Double>, reversed: Bool = false,
+                          over r: ClosedRange<CGFloat> = 0...1) -> Gradient {
+        Gradient(stops: (0...8).map { i in
+            let t = Double(i) / 8, e = t * t * (3 - 2 * t)
+            let a = reversed ? o.upperBound - (o.upperBound - o.lowerBound) * e : o.lowerBound + (o.upperBound - o.lowerBound) * e
+            return .init(color: color.opacity(a), location: r.lowerBound + (r.upperBound - r.lowerBound) * t)
+        })
+    }
+}
 
 
 // MARK: - Cursor sheen

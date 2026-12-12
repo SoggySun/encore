@@ -49,7 +49,7 @@ struct TopBar: View {
                 Image(systemName: "sidebar.left")
             }
             .buttonStyle(BarIconStyle(size: 14))
-            .hoverTip(model.sidebarVisible ? "Hide sidebar" : "Show sidebar", edge: .bottom)
+            .hoverTip(model.sidebarVisible ? "Hide sidebar" : "Show sidebar", keys: .toggleSidebar, edge: .bottom)
             AppLogo()
                 .onTapGesture { model.goHome() }
                 .hoverTip("Home", edge: .bottom)
@@ -68,7 +68,7 @@ struct TopBar: View {
                 Image(systemName: model.selection == .settings ? "gearshape.fill" : "gearshape")
             }
             .buttonStyle(BarIconStyle(size: 14))
-            .hoverTip("Settings", edge: .bottom)
+            .hoverTip("Settings", keys: .settings, edge: .bottom)
             .padding(.leading, Self.gap - 14)
             AccountButton()
                 .padding(.leading, Self.gap - 7)
@@ -138,12 +138,12 @@ struct NavButtons: View {
             Button { model.goBack() } label: { Image(systemName: "chevron.left") }
                 .buttonStyle(BarIconStyle(size: 13, diameter: 26))
                 .disabled(!model.canGoBack)
-                .hoverTip("Back", edge: .bottom)
+                .hoverTip("Back", keys: .back, edge: .bottom)
                 .padding(.leading, TopBar.gap - 6.5 - 9)
             Button { model.goForward() } label: { Image(systemName: "chevron.right") }
                 .buttonStyle(BarIconStyle(size: 13, diameter: 26))
                 .disabled(!model.canGoForward)
-                .hoverTip("Forward", edge: .bottom)
+                .hoverTip("Forward", keys: .forward, edge: .bottom)
                 .padding(.leading, TopBar.gap - 18)
         }
     }
@@ -251,6 +251,8 @@ struct SettingsSidebar: View {
 struct HoverTip: ViewModifier {
     let text: String
     var edge: VerticalEdge = .top
+    /// Keys for the same action, shown dimmed after the words, e.g. "Next  ⌘→".
+    var keys: String? = nil
     @State private var shown = false
     @State private var pending: DispatchWorkItem?
     @State private var align: HorizontalAlignment = .center
@@ -261,7 +263,7 @@ struct HoverTip: ViewModifier {
                 Color.clear.onChange(of: shown) {
                     guard shown, let w = NSApp.keyWindow?.contentView?.bounds.width ?? NSApp.mainWindow?.contentView?.bounds.width else { return }
                     let f = g.frame(in: .global)
-                    let est = CGFloat(text.count) * 6.6 + 24
+                    let est = CGFloat(text.count + (keys.map { $0.count + 2 } ?? 0)) * 6.6 + 24
                     align = f.midX + est / 2 > w - 8 ? .trailing : (f.midX - est / 2 < 8 ? .leading : .center)
                 }
             })
@@ -277,7 +279,10 @@ struct HoverTip: ViewModifier {
             }
             .overlay(alignment: Alignment(horizontal: align, vertical: edge == .top ? .top : .bottom)) {
                 if shown {
-                    Text(text)
+                    HStack(spacing: 8) {
+                        Text(text)
+                        if let keys { Text(keys).opacity(0.55) }
+                    }
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 9).padding(.vertical, 4)
@@ -301,6 +306,12 @@ struct HoverTip: ViewModifier {
 
 extension View {
     func hoverTip(_ text: String, edge: VerticalEdge = .top) -> some View { modifier(HoverTip(text: text, edge: edge)) }
+    /// Tooltip that also shows the action's keyboard shortcut, if it has one that works now.
+    @MainActor func hoverTip(_ text: String, keys a: ShortcutAction, edge: VerticalEdge = .top) -> some View {
+        let c = ShortcutStore.shared.combo(a)
+        let usable = c.map { $0.hasModifiers || Prefs.shared.singleKeyShortcuts } ?? false
+        return modifier(HoverTip(text: text, edge: edge, keys: usable ? c?.display : nil))
+    }
 }
 
 // MARK: - Capsule dropdown

@@ -7,6 +7,8 @@ struct NowPlayingView: View {
     @EnvironmentObject var model: AppModel
     @StateObject private var lyrics = LyricsService.shared
     @ObservedObject private var prefs = Prefs.shared
+    /// How far Now Playing is being dragged down (it follows the pointer, then closes or springs back).
+    @State private var dragY: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// The Artwork view: just the cover, big, where the lyrics (or Up Next) would be.
@@ -30,6 +32,17 @@ struct NowPlayingView: View {
             VStack { topBar; Spacer() }
         }
         .environment(\.colorScheme, .dark)
+        .offset(y: dragY)
+        .gesture(DragGesture(minimumDistance: 20).onChanged { v in
+            guard prefs.swipeGestures, v.translation.height > abs(v.translation.width) else { return }
+            dragY = max(0, v.translation.height)
+        }.onEnded { v in
+            let close = prefs.swipeGestures && (v.translation.height > 140 || v.predictedEndTranslation.height > 320)
+            withAnimation(.spring(duration: 0.3)) {
+                if close { model.showNowPlaying = false }
+                dragY = 0
+            }
+        })
         .onAppear { reloadLyrics() }
         .onChange(of: player.current?.videoId) { reloadLyrics() }
         .onChange(of: player.lyricsBrowseId) { reloadLyrics() }

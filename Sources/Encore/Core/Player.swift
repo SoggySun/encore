@@ -464,6 +464,15 @@ final class PlayerController: ObservableObject {
         queue.remove(at: i)
         if let cur = index, i < cur { index = cur - 1 }
         save()
+        AppModel.shared.flash("Removed from Queue") { [weak self] in self?.insert(track, at: i) }
+    }
+
+    /// Puts a removed track back (Undo).
+    private func insert(_ track: Track, at i: Int) {
+        let i = min(i, queue.count)
+        queue.insert(track, at: i)
+        if let cur = index, i <= cur { index = cur + 1 }
+        save()
     }
 
     func moveUpNext(from: IndexSet, to: Int) {
@@ -476,9 +485,16 @@ final class PlayerController: ObservableObject {
 
     func clearUpNext() {
         guard let i = index else { return }
+        let removed = Array(queue[(i + 1)...])
+        let radio = radioContinuation
         queue = Array(queue[...i])
         radioContinuation = nil
         save()
+        guard !removed.isEmpty else { return }
+        AppModel.shared.flash("Cleared Playing Next") { [weak self] in
+            guard let self else { return }
+            queue.append(contentsOf: removed); radioContinuation = radio; save()
+        }
     }
 
     func toggleShuffle() {
@@ -815,11 +831,17 @@ final class PlayerController: ObservableObject {
 
     func setLike(_ status: LikeStatus, for videoId: String? = nil) {
         guard let vid = videoId ?? current?.videoId else { return }
+        let before = LikeStore.shared.status(vid)
         if vid == current?.videoId { likeStatus = status }
         LikeStore.shared.set(vid, status)
         Task {
             do { try await api.rate(videoId: vid, status) }
-            catch { lastError = error.localizedDescription }
+            catch {
+                // Shown at once (optimistic); put it back if YouTube refused it.
+                lastError = error.localizedDescription
+                LikeStore.shared.set(vid, before)
+                if vid == current?.videoId { likeStatus = before }
+            }
         }
     }
     func toggleLike() { setLike(likeStatus == .like ? .indifferent : .like) }

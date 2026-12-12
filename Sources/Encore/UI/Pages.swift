@@ -46,6 +46,8 @@ struct ShelvesPage: View {
     @State private var refreshing = false
     @ObservedObject private var prefs = Prefs.shared
     private static let pullDistance: CGFloat = 70
+    /// Pages already loaded this session, so going back to one shows it at once.
+    @MainActor private static var cache: [String: (page: BrowsePage, at: Date)] = [:]
 
     var body: some View {
         Group {
@@ -73,15 +75,29 @@ struct ShelvesPage: View {
         .overlay(alignment: .top) { pullIndicator }
         .task(id: "\(id)|\(chip?.title ?? "")|\(reload)") {
             defer { if refreshing { withAnimation(.easeOut(duration: 0.25)) { refreshing = false } } }
+            // Refresh (toolbar or sign-in change) gets a new key; pulling down skips the cache.
+            let m = AppModel.shared
+            let key = "\(id)|\(chip?.title ?? "")|\(m.refreshToken)|\(String(describing: m.signedIn))"
+            // Stale-while-revalidate: show the last copy at once, then fetch a new one
+            // unless it's under five minutes old.
+            if !refreshing, let hit = Self.cache[key] {
+                show(hit.page)
+                if Date().timeIntervalSince(hit.at) < 300 { return }
+            }
             do {
                 let p = try await loader(chip)
-                var merged = p
-                if chip != nil, let old = page { merged.chips = old.chips }
-                page = merged; extra = []; continuation = p.continuation; error = nil
-                usedSeeds = []; discoveryExhausted = false; continuationFailures = 0
+                Self.cache[key] = (p, Date())
+                show(p)
             } catch is CancellationError {
             } catch { if page == nil { self.error = error.localizedDescription } }
         }
+    }
+
+    private func show(_ p: BrowsePage) {
+        var merged = p
+        if chip != nil, let old = page { merged.chips = old.chips }
+        page = merged; extra = []; continuation = p.continuation; error = nil
+        usedSeeds = []; discoveryExhausted = false; continuationFailures = 0
     }
 
     /// The page as feed rows (see FeedView): each is built ahead of time, off-scroll.
@@ -585,7 +601,7 @@ struct ArtistView: View {
                     .clipped()
             }
             .frame(height: 380)
-            LinearGradient(stops: [.init(color: .clear, location: 0.35), .init(color: .black.opacity(0.75), location: 1)],
+            LinearGradient(gradient: .easedFade(.black, opacity: 0...0.75, over: 0.35...1),
                            startPoint: .top, endPoint: .bottom)
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 14) {
@@ -1076,10 +1092,10 @@ struct ChipScroller: View {
                 .scrollTargetBehavior(.viewAligned)
                 // Soft fade where chips run off the edge.
                 .mask(HStack(spacing: 0) {
-                    LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing)
+                    LinearGradient(gradient: .easedFade(.black, opacity: 0...1), startPoint: .leading, endPoint: .trailing)
                         .frame(width: index > 0 ? 18 : 0)
                     Color.black
-                    LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                    LinearGradient(gradient: .easedFade(.black, opacity: 0...1, reversed: true), startPoint: .leading, endPoint: .trailing)
                         .frame(width: index + perPage < chips.count ? 18 : 0)
                 })
                 HStack(spacing: 2) {

@@ -75,7 +75,7 @@ struct KeyCombo: Codable, Hashable {
 
 enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
     case playPause, next, previous, skipForward, skipBack, volumeUp, volumeDown, mute,
-         shuffle, repeatMode, like, nowPlaying, queue, miniPlayer, search, toggleSidebar, back, forward, settings
+         shuffle, repeatMode, like, nowPlaying, queue, miniPlayer, search, commandMenu, toggleSidebar, back, forward, settings
     var id: String { rawValue }
 
     var title: String {
@@ -99,6 +99,7 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
         case .back: return "Back"
         case .forward: return "Forward"
         case .settings: return "Settings"
+        case .commandMenu: return "Command Menu"
         }
     }
 
@@ -123,6 +124,7 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
         case .back: return KeyCombo("[", command: true)
         case .forward: return KeyCombo("]", command: true)
         case .settings: return KeyCombo(",", command: true)
+        case .commandMenu: return KeyCombo("k", command: true)
         }
     }
 }
@@ -189,6 +191,7 @@ final class ShortcutStore: ObservableObject {
         case .back: m.goBack()
         case .forward: m.goForward()
         case .settings: m.showNowPlaying = false; m.selection = .settings
+        case .commandMenu: m.showCommandMenu.toggle()
         }
     }
 }
@@ -227,8 +230,21 @@ struct ShortcutRecorder: View {
             if e.keyCode == 51 && e.modifierFlags.intersection([.command, .option, .control]).isEmpty {
                 store.set(action, nil); stop(); return nil                 // Delete: clear
             }
-            if let c = KeyCombo(event: e) { store.set(action, c); stop() }
+            if let c = KeyCombo(event: e) { assign(c); stop() }
             return nil
+        }
+    }
+
+    /// Sets the keys; if another action had them, says so at once (with Undo).
+    private func assign(_ c: KeyCombo) {
+        let before = store.combo(action)
+        let other = ShortcutAction.allCases.first { $0 != action && store.combo($0) == c }
+        store.set(action, c)
+        guard let other else { return }
+        let (store, action) = (store, action)
+        AppModel.shared.flash("\(c.display) moved here from \(other.title)") {
+            store.set(other, c)
+            store.set(action, before)
         }
     }
 

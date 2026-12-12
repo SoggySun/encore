@@ -59,6 +59,9 @@ struct EncoreApp: App {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var keyMonitor: Any?
+    private var swipeMonitor: Any?
+    /// Distance travelled by the current two-finger swipe, or nil if it can't be one.
+    private var swipe: CGSize?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         MainActor.assumeIsolated {
@@ -92,6 +95,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let handled = MainActor.assumeIsolated { ShortcutStore.shared.handle(event, typing: typing) }
             return handled ? nil : event
         }
+        // Back / Forward by swiping sideways: Magic Mouse and three-finger swipes
+        // arrive as .swipe; two-finger trackpad swipes as sideways scrolling.
+        swipeMonitor = NSEvent.addLocalMonitorForEvents(matching: [.swipe, .scrollWheel]) { [weak self] e in
+            MainActor.assumeIsolated {
+                guard let self, Prefs.shared.swipeGestures, !AppModel.shared.showNowPlaying else { return e }
+                if e.type == .swipe {
+                    if e.deltaX > 0 { AppModel.shared.goBack() } else if e.deltaX < 0 { AppModel.shared.goForward() }
+                    return e
+                }
+                switch e.phase {
+                case .began: self.swipe = Self.scrollsSideways(at: e) ? nil : .zero
+                case .changed:
+                    // Fingers moving right = positive, whatever the scroll direction setting.
+                    let dx = e.isDirectionInvertedFromDevice ? e.scrollingDeltaX : -e.scrollingDeltaX
+                    self.swipe?.width += dx; self.swipe?.height += abs(e.scrollingDeltaY)
+                case .ended:
+                    // Only a clearly sideways swipe counts, not a diagonal scroll.
+                    if let s = self.swipe, abs(s.width) > 90, abs(s.width) > s.height * 2 {
+                        if s.width > 0 { AppModel.shared.goBack() } else { AppModel.shared.goForward() }
+                    }
+                    self.swipe = nil
+                case .cancelled: self.swipe = nil
+                default: break
+                }
+                return e
+            }
+        }
     }
 
     /// Whether a keystroke is text input, so single-key shortcuts must not fire.
@@ -99,6 +129,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// alone isn't typing. It is when the search panel is open (you clicked in, or
     /// started typing), or in any other text field. YouTube's own player view
     /// (video mode) never counts; the sign-in page does.
+    /// Whether the pointer is over something that scrolls sideways itself (a shelf
+    /// of cards), where a sideways swipe must scroll it, not go back.
+    static func scrollsSideways(at e: NSEvent) -> Bool {
+        guard let root = e.window?.contentView else { return true }
+        var v = root.hitTest(root.convert(e.locationInWindow, from: nil))
+        while let s = v?.enclosingScrollView {
+            if let doc = s.documentView, doc.frame.width > s.contentSize.width + 1 { return true }
+            v = s.superview
+        }
+        return false
+    }
+
     static func isTyping(in window: NSWindow?) -> Bool {
         guard let r = window?.firstResponder else { return false }
         if let v = r as? NSView, WebBridge.shared.allWebViews.contains(where: { v === $0 || v.isDescendant(of: $0) }) { return false }
@@ -348,6 +390,7 @@ struct PlayerCommands: Commands {
         }
         CommandGroup(after: .textEditing) {
             Button("Search") { model.sidebarVisible = true; model.focusSearch = true }.shortcut(.search)
+            Button("Command Menu…") { model.showCommandMenu.toggle() }.shortcut(.commandMenu)
         }
         CommandGroup(after: .toolbar) {
             Button(model.showNowPlaying ? "Hide Now Playing" : "Show Now Playing") {

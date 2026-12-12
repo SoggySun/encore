@@ -27,6 +27,7 @@ final class AppModel: ObservableObject {
     @Published var path: [Route] = []
     @Published var forward: [Route] = []
     @Published var focusSearch = false
+    @Published var showCommandMenu = false
     /// Lives in its own small object (SidebarState) so toggling it only refreshes the
     /// few views that show it, not every view watching the app model.
     var sidebarVisible: Bool {
@@ -117,17 +118,34 @@ final class AppModel: ObservableObject {
     func openArtist(_ a: ArtistRef) { if let b = a.browseId { push(.artist(b)) } }
     func openAlbum(_ a: AlbumRef) { if let b = a.browseId { push(.collection(b)) } }
 
-    func flash(_ message: String) {
+    /// Undo for the toast showing now, if it has one.
+    private(set) var toastUndo: (() -> Void)?
+
+    func flash(_ message: String, undo: (() -> Void)? = nil) {
+        toastUndo = undo
         toast = message
         Task {
-            try? await Task.sleep(nanoseconds: 2_200_000_000)
-            if toast == message { toast = nil }
+            // Longer when there's an Undo button to reach.
+            try? await Task.sleep(nanoseconds: undo == nil ? 2_200_000_000 : 5_000_000_000)
+            if toast == message { toast = nil; toastUndo = nil }
         }
     }
 
+    func undoToast() {
+        let u = toastUndo
+        toastUndo = nil; toast = nil
+        u?()
+    }
+
+    /// Adds already on their way (a double click shouldn't add the songs twice).
+    private var adding = Set<String>()
+
     func addToPlaylist(_ playlist: MediaItem, videoIds: [String]) {
         guard let pid = playlist.playlistId ?? playlist.browseId else { return }
+        let key = pid + "|" + videoIds.joined(separator: ",")
+        guard adding.insert(key).inserted else { return }
         Task {
+            defer { adding.remove(key) }
             do {
                 try await api.addToPlaylist(playlistId: pid, videoIds: videoIds)
                 flash("Added to \(playlist.title)")

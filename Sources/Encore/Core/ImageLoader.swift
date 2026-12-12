@@ -152,14 +152,19 @@ struct Artwork: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        let shown = image ?? url.flatMap({ ImageLoader.shared.cached($0, maxPixel: maxPixel) })
+        // Until the sharp copy arrives, a smaller one already in memory (e.g. from a
+        // list) stands in, scaled up and soft, so the picture never starts blank.
+        let shown = image ?? url.flatMap { u in
+            ImageLoader.shared.cached(u, maxPixel: maxPixel)
+                ?? [600, 400, 256, 160, 96].lazy.filter { $0 < maxPixel }.compactMap { ImageLoader.shared.cached(u, maxPixel: $0) }.first
+        }
         Color.clear
             .aspectRatio(aspect, contentMode: .fit)
             .background(shape.fill(.quaternary.opacity(0.6)))
             .overlay {
                 if shown == nil {
                     Image(systemName: symbol)
-                        .font(.system(size: max(10, size * 0.18), weight: .light))
+                        .font(.system(size: max(10, size * 0.18), weight: .regular))
                         .foregroundStyle(.tertiary)
                 }
             }

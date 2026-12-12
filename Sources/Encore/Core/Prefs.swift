@@ -141,6 +141,8 @@ final class Prefs: ObservableObject {
     @Published var showMenuBarPlayer: Bool { didSet { d.set(showMenuBarPlayer, forKey: "showMenuBarPlayer") } }
     @Published var rememberQueue: Bool { didSet { d.set(rememberQueue, forKey: "rememberQueue") } }
     @Published var singleKeyShortcuts: Bool { didSet { d.set(singleKeyShortcuts, forKey: "singleKeyShortcuts") } }
+    /// Two-finger swipe for Back / Forward, and dragging Now Playing down to close it.
+    @Published var swipeGestures: Bool { didSet { d.set(swipeGestures, forKey: "swipeGestures") } }
 
     init() {
         let d = UserDefaults.standard
@@ -194,6 +196,7 @@ final class Prefs: ObservableObject {
         showMenuBarPlayer = b("showMenuBarPlayer", true)
         rememberQueue = b("rememberQueue", true)
         singleKeyShortcuts = b("singleKeyShortcuts", true)
+        swipeGestures = b("swipeGestures", true)
     }
 
     var accentColor: Color {

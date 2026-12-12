@@ -540,12 +540,13 @@ struct SettingsView: View {
                 SettingsToggle("Show player in the menu bar", $prefs.showMenuBarPlayer)
                 SettingsToggle("Notify when the song changes (while in background)", $prefs.notifyOnTrackChange)
                 SettingsToggle("Single-key shortcuts (Space, M, J, L, R, S, +)", $prefs.singleKeyShortcuts)
+                SettingsToggle("Swipe with two fingers to go back, drag Now Playing down to close it", $prefs.swipeGestures)
             }
             UpdatesSettings()
         case .shortcuts:
             ForEach([("Playback", [ShortcutAction.playPause, .next, .previous, .skipForward, .skipBack, .shuffle, .repeatMode, .like]),
                      ("Volume", [.volumeUp, .volumeDown, .mute]),
-                     ("Navigation", [.nowPlaying, .queue, .miniPlayer, .search, .toggleSidebar, .back, .forward, .settings])], id: \.0) { group, actions in
+                     ("Navigation", [.nowPlaying, .queue, .miniPlayer, .search, .commandMenu, .toggleSidebar, .back, .forward, .settings])], id: \.0) { group, actions in
                 SettingsCard(group) {
                     ForEach(actions) { a in
                         SettingsRow(a.title, detail: "") { ShortcutRecorder(action: a) }

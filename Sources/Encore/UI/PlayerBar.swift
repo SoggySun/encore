@@ -90,7 +90,7 @@ struct PlayerBar: View {
                         Image(systemName: player.likeStatus == .like ? "hand.thumbsup.fill" : "hand.thumbsup")
                             .foregroundStyle(player.likeStatus == .like ? Color.accentColor : .primary)
                             .symbolEffect(.bounce, value: likePops)
-                    }.hoverTip(player.likeStatus == .like ? "Remove like" : "Like")
+                    }.hoverTip(player.likeStatus == .like ? "Remove like" : "Like", keys: .like)
                     Button { player.toggleDislike() } label: {
                         Image(systemName: player.likeStatus == .dislike ? "hand.thumbsdown.fill" : "hand.thumbsdown")
                             .foregroundStyle(player.likeStatus == .dislike ? Color.accentColor : .primary)
@@ -150,17 +150,17 @@ struct PlayerBar: View {
                 .hoverTip("Lyrics")
                 Button { withAnimation(Motion.panel) { model.showQueue.toggle() } } label: { Image(systemName: "list.bullet") }
                     .foregroundStyle(model.showQueue ? Color.accentColor : .primary)
-                    .hoverTip("Queue")
+                    .hoverTip("Queue", keys: .queue)
                 FadeControl()
                 Button { MiniPlayer.toggle(openWindow) } label: {
                     Image(systemName: model.miniPlayerOpen ? "pip.fill" : "pip")
                 }
                 .foregroundStyle(model.miniPlayerOpen ? Color.accentColor : .primary)
-                .hoverTip(model.miniPlayerOpen ? "Close Mini Player" : "Mini Player")
+                .hoverTip(model.miniPlayerOpen ? "Close Mini Player" : "Mini Player", keys: .miniPlayer)
                 Button { withAnimation(.spring(duration: 0.3)) { model.showNowPlaying.toggle() } } label: {
                     Image(systemName: model.showNowPlaying ? "chevron.down" : "chevron.up")
                 }
-                .hoverTip(model.showNowPlaying ? "Close Now Playing" : "Open Now Playing")
+                .hoverTip(model.showNowPlaying ? "Close Now Playing" : "Open Now Playing", keys: .nowPlaying)
             }
             .buttonStyle(BarIconStyle(size: 14))
         }
@@ -215,10 +215,10 @@ struct TransportControls: View {
                 Button { player.toggleShuffle() } label: { Image(systemName: "shuffle") }
                     .foregroundStyle(player.shuffle ? Color.accentColor : .primary)
                     .overlay(alignment: .bottom) { if player.shuffle { Circle().fill(Color.accentColor).frame(width: 4, height: 4).offset(y: 8) } }
-                    .hoverTip(player.shuffle ? "Shuffle: On" : "Shuffle: Off")
+                    .hoverTip(player.shuffle ? "Shuffle: On" : "Shuffle: Off", keys: .shuffle)
             }
             if spread && showShuffleRepeat { Spacer(minLength: 6) }
-            Button { player.previous() } label: { Image(systemName: "backward.fill") }.hoverTip("Previous")
+            Button { player.previous() } label: { Image(systemName: "backward.fill") }.hoverTip("Previous", keys: .previous)
             if spread { Spacer(minLength: 6) }
             Button { player.togglePlayPause() } label: {
                 ZStack {
@@ -233,16 +233,16 @@ struct TransportControls: View {
                 .frame(width: playSize, height: playSize)
             }
             .buttonStyle(PlayButtonStyle(size: playSize))
-            .hoverTip(player.isPlaying ? "Pause" : "Play")
+            .hoverTip(player.isPlaying ? "Pause" : "Play", keys: .playPause)
             .disabled(player.current == nil)
             if spread { Spacer(minLength: 6) }
-            Button { player.next() } label: { Image(systemName: "forward.fill") }.hoverTip("Next")
+            Button { player.next() } label: { Image(systemName: "forward.fill") }.hoverTip("Next", keys: .next)
             if spread && showShuffleRepeat { Spacer(minLength: 6) }
             if showShuffleRepeat {
                 Button { player.repeatMode = player.repeatMode.next } label: { Image(systemName: player.repeatMode.symbol) }
                     .foregroundStyle(player.repeatMode != .off ? Color.accentColor : .primary)
                     .overlay(alignment: .bottom) { if player.repeatMode != .off { Circle().fill(Color.accentColor).frame(width: 4, height: 4).offset(y: 8) } }
-                    .hoverTip("Repeat: \(player.repeatMode.rawValue.capitalized)")
+                    .hoverTip("Repeat: \(player.repeatMode.rawValue.capitalized)", keys: .repeatMode)
             }
             if spread { Spacer(minLength: 0) }
         }
@@ -396,7 +396,7 @@ struct VolumeControl: View {
                     .contentTransition(.symbolEffect(.replace))
             }
             .buttonStyle(BarIconStyle(size: 13))
-            .hoverTip(player.muted ? "Unmute" : "Mute")
+            .hoverTip(player.muted ? "Unmute" : "Mute", keys: .mute)
             GeometryReader { g in
                 let w = g.size.width
                 ZStack(alignment: .leading) {
