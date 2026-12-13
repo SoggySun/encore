@@ -61,6 +61,8 @@ final class Prefs: ObservableObject {
     @Published var barSurface: BarSurface { didSet { d.set(barSurface.rawValue, forKey: "barSurface") } }
     @Published var glassTint: Double { didSet { d.set(glassTint, forKey: "glassTint") } }
     @Published var animatedBackground: Bool { didSet { d.set(animatedBackground, forKey: "animatedBackground") } }
+    /// The logo screen shown while Encore starts up.
+    @Published var launchScreen: Bool { didSet { d.set(launchScreen, forKey: "launchScreen") } }
     /// Lyrics (cover beside the lyrics, or beside Up Next) or Artwork (just the cover).
     @Published var nowPlayingLayout: NowPlayingLayout { didSet { d.set(nowPlayingLayout.rawValue, forKey: "nowPlayingLayout") } }
     /// App icon: which symbol, and which look (Automatic matches macOS).
@@ -158,6 +160,7 @@ final class Prefs: ObservableObject {
         glassStyle = s("glassStyle", .liquid)
         barSurface = s("barSurface", .frosted)
         animatedBackground = b("animatedBackground", true)
+        launchScreen = b("launchScreen", true)
         // Earlier versions had a lyrics on/off button; "off" was this artwork view.
         nowPlayingLayout = s("nowPlayingLayout", b("showLyrics", true) ? .lyrics : .artwork)
         artworkMotion = b("artworkMotion", true)

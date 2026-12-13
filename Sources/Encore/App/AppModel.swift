@@ -46,6 +46,20 @@ final class AppModel: ObservableObject {
     @Published var account: (name: String, handle: String?, avatar: URL?)?
     @Published var signedIn: Bool?
     @Published var showSignIn = false
+    /// Cover art from the first page that loaded, for the welcome screen's backdrop.
+    @Published var welcomeArt: [URL] = []
+    /// True while the launch screen is up: until the first page has loaded (at most a few seconds).
+    @Published var launching = Prefs.shared.launchScreen
+    private let launchStart = Date()
+    func launchFinished() {
+        guard launching else { return }
+        // Long enough to read as intentional, never a flash.
+        let wait = max(0, 0.9 - Date().timeIntervalSince(launchStart))
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [self] in
+            guard launching else { return }
+            withAnimation(.easeIn(duration: 0.35)) { launching = false }
+        }
+    }
     @Published var toast: String?
     @Published var newPlaylistFor: [String]? = nil   // video ids to add to a new playlist
 
@@ -183,5 +197,17 @@ final class SidebarState: ObservableObject {
     @Published var visible = true {
         // Lets wide pages (the feed) get ready before the width animation's first frame.
         willSet { if newValue != visible { NotificationCenter.default.post(name: .pageWidthWillAnimate, object: nil) } }
+    }
+    private var autoHidden = false
+    /// Tiling or a small display can leave too little room: tuck the sidebar away,
+    /// and bring it back once there's room again (only if we were the ones to hide it).
+    func fit(narrow: Bool) {
+        // Happens mid-resize (a snap or tile already animates the window), so no slide
+        // of its own on top: two animations at once was what made snapping stutter.
+        var t = Transaction(); t.disablesAnimations = true
+        withTransaction(t) {
+            if narrow, visible { autoHidden = true; visible = false }
+            else if !narrow, autoHidden { autoHidden = false; visible = true }
+        }
     }
 }

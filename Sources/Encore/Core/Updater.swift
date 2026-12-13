@@ -16,7 +16,7 @@ import SwiftUI
 @MainActor
 final class Updater: ObservableObject {
     static let shared = Updater()
-    static let repo = "IamTarfeeKham/encore"
+    static let repo = "SoggySun/encore"
 
     struct Release: Equatable {
         let version: String

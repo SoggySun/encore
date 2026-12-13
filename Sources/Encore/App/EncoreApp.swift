@@ -16,7 +16,7 @@ struct EncoreApp: App {
                 .environmentObject(player)
                 .environmentObject(model)
                 .environmentObject(player.clock)
-                .frame(minWidth: 620, minHeight: 440)
+                .modifier(WindowMinimum())
                 .preferredColorScheme(prefs.colorScheme)
                 .tint(prefs.accentColor)
                 .accentColor(prefs.accentColor)
@@ -80,6 +80,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             AppIcon.start()
             LyricsBench.runIfRequested()
             Task { await AppModel.shared.refreshAccount() }
+            // The launch screen never outstays a slow network.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) { AppModel.shared.launchFinished() }
         }
         // Single-key shortcuts (only when not typing): Space play/pause, R repeat, S shuffle, L like.
         // All app shortcuts (customisable in Settings → Keyboard Shortcuts).
@@ -534,5 +536,27 @@ enum MenuBarActivation {
         guard menuBarPanelIsOpen, let main = WindowOpener.mainWindow else { return }
         main.order(.below, relativeTo: other)
         restoreBelow = nil
+    }
+}
+
+/// The window's smallest size, fixed: with `.contentSize` resizability the window
+/// follows whatever minimum the content reports, and a control briefly needing a
+/// little more room (the search field gaining its clear button) used to make the
+/// whole app lay out wider than the window for a frame.
+private struct WindowMinimum: ViewModifier {
+    func body(content: Content) -> some View { MinimumLayout { content } }
+
+    private struct MinimumLayout: Layout {
+        static let size = CGSize(width: 620, height: 440)
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            func fit(_ v: CGFloat?, _ m: CGFloat) -> CGFloat {
+                guard let v, v.isFinite else { return v == nil ? m : 100_000 }
+                return max(v, m)
+            }
+            return CGSize(width: fit(proposal.width, Self.size.width), height: fit(proposal.height, Self.size.height))
+        }
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+        }
     }
 }

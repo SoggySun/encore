@@ -1,40 +1,142 @@
 import SwiftUI
 import WebKit
 
-/// A small card over the dimmed app (which stays visible behind it), not a full-window wall.
+/// The welcome screen for signed-out users: a full window of drifting cover art
+/// behind one clear choice, the way Apple Music and Spotify greet you.
 struct SignInPrompt: View {
     @EnvironmentObject var model: AppModel
     @State private var shown = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
-        let card = RoundedRectangle(cornerRadius: 22, style: .continuous)
-        ZStack {
-            // Dims and blocks the app behind; signing in stays a choice made with the buttons.
-            Color.black.opacity(shown ? 0.35 : 0).ignoresSafeArea()
-                .contentShape(Rectangle()).onTapGesture {}
-            VStack(spacing: 0) {
-                AppMark(size: 56).padding(.bottom, 16)
-                Text("Sign in to YouTube Music").font(.system(size: 17, weight: .semibold))
-                Text("Bring your library, playlists and likes. You sign in on Google's own page, so Encore never sees your password.")
-                    .font(.system(size: 12.5)).foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 6).padding(.bottom, 20)
-                Button { model.showSignIn = true } label: { Text("Sign In…").frame(maxWidth: .infinity) }
-                    .buttonStyle(.borderedProminent).controlSize(.large)
-                    .keyboardShortcut(.defaultAction)
-                Button { model.signedIn = nil } label: { Text("Not Now").frame(maxWidth: .infinity) }
-                    .buttonStyle(.borderless).controlSize(.large)
-                    .keyboardShortcut(.cancelAction)
-                    .padding(.top, 10)
+        GeometryReader { geo in
+            let narrow = geo.size.width < 620
+            ZStack(alignment: .bottomLeading) {
+                // An overlay, so the (oversized) wall never takes part in layout.
+                Color.black
+                    .overlay(alignment: .topLeading) {
+                        ArtWall(urls: model.welcomeArt, drifting: shown && !reduceMotion)
+                            .opacity(shown ? 1 : 0)
+                    }
+                    .clipped()
+                // Darkest where the words are, so they read over any artwork.
+                LinearGradient(colors: [.black.opacity(0.25), .black.opacity(0.7), .black.opacity(0.96)],
+                               startPoint: .top, endPoint: .bottom)
+                LinearGradient(colors: [.black.opacity(0.55), .clear], startPoint: .leading, endPoint: .trailing)
+
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: 12) {
+                        AppMark(size: 48)
+                        Text("Encore").font(.system(size: 24, weight: .bold, design: .rounded))
+                    }
+                    .padding(.bottom, 22).rise(shown, 0)
+                    Text("Welcome to Encore.")
+                        .font(.system(size: narrow ? 30 : 40, weight: .bold))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .rise(shown, 1)
+                    Text("YouTube Music, made for the Mac. Sign in to bring your library, playlists, likes and mixes.")
+                        .fixedSize(horizontal: false, vertical: true)
+                        .font(.system(size: 14.5)).foregroundStyle(.white.opacity(0.7))
+                        .padding(.top, 10).padding(.bottom, 26)
+                        .rise(shown, 2)
+                    HStack(spacing: 10) {
+                        Button { model.showSignIn = true } label: {
+                            Text("Continue with Google").padding(.horizontal, 8)
+                        }
+                        .buttonStyle(WelcomeButtonStyle(primary: true))
+                        .keyboardShortcut(.defaultAction)
+                        Button { withAnimation(.easeIn(duration: 0.2)) { model.signedIn = nil } } label: {
+                            Text("Not Now")
+                        }
+                        .buttonStyle(WelcomeButtonStyle(primary: false))
+                        .keyboardShortcut(.cancelAction)
+                    }
+                    .rise(shown, 3)
+                    Label("You sign in on Google's own page. Encore never sees your password.", systemImage: "lock.fill")
+                        .font(.system(size: 11.5)).foregroundStyle(.white.opacity(0.45))
+                        .padding(.top, 18)
+                        .rise(shown, 4)
+                }
+                .frame(maxWidth: 480, alignment: .leading)
+                .padding(narrow ? 28 : 52)
+                .padding(.bottom, narrow ? 8 : 20)
             }
-            .padding(.horizontal, 28).padding(.top, 30).padding(.bottom, 20)
-            .frame(width: 340)
-            .background(card.fill(.regularMaterial))
-            .overlay(card.strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5))
-            .shadow(color: .black.opacity(0.35), radius: 30, y: 12)
-            .scaleEffect(shown ? 1 : 0.96)
-            .opacity(shown ? 1 : 0)
+            .environment(\.colorScheme, .dark)
+            .foregroundStyle(.white)
         }
-        .onAppear { withAnimation(.easeOut(duration: 0.22)) { shown = true } }
+        .ignoresSafeArea()
+        .contentShape(Rectangle())
+        .background(WindowDragArea())
+        .transition(.opacity.animation(.easeIn(duration: 0.2)))
+        .onAppear { withAnimation(.easeOut(duration: 0.5)) { shown = true } }
+    }
+}
+
+/// Columns of cover art, tilted, drifting slowly in opposite directions.
+/// One fixed size (big enough for any window), so resizing the window only
+/// crops it: no tiles are added, removed or moved while you drag.
+private struct ArtWall: View {
+    let urls: [URL]
+    let drifting: Bool
+    private let tile: CGFloat = 150, gap: CGFloat = 14
+    private let columns = 16, perColumn = 12
+
+    var body: some View {
+        HStack(alignment: .top, spacing: gap) {
+            ForEach(0..<columns, id: \.self) { c in
+                VStack(spacing: gap) {
+                    ForEach(0..<perColumn, id: \.self) { r in
+                        let url = urls.isEmpty ? nil : urls[(c * 7 + r * 3) % urls.count]
+                        Artwork(url: url, cornerRadius: 12, size: tile)
+                            .frame(width: tile, height: tile)
+                    }
+                }
+                // One long linear drift per column: a GPU offset, nothing re-laid out.
+                .offset(y: drifting ? (c.isMultiple(of: 2) ? -1 : 1) * (tile + gap) * 2 : 0)
+                .animation(drifting ? .linear(duration: 60).repeatForever(autoreverses: true) : .default, value: drifting)
+                .offset(y: c.isMultiple(of: 2) ? 0 : -(tile / 2))
+            }
+        }
+        .fixedSize()
+        .rotationEffect(.degrees(-10))
+        .offset(x: -260, y: -420)
+        .allowsHitTesting(false)
+    }
+}
+
+/// Large pill buttons for the welcome screen: solid white for the main choice, glass for the other.
+private struct WelcomeButtonStyle: ButtonStyle {
+    let primary: Bool
+    func makeBody(configuration: Configuration) -> some View { WelcomeButton(configuration: configuration, primary: primary) }
+}
+
+private struct WelcomeButton: View {
+        let configuration: ButtonStyleConfiguration
+        let primary: Bool
+        @State private var hover = false
+        var body: some View {
+            configuration.label
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(primary ? Color.black : Color.white)
+                .padding(.horizontal, 22).frame(height: 42)
+                .background {
+                    if primary { Capsule().fill(Color.white.opacity(hover ? 1 : 0.92)) }
+                    else { Capsule().fill(.ultraThinMaterial).overlay(Capsule().strokeBorder(.white.opacity(hover ? 0.3 : 0.15), lineWidth: 0.8)) }
+                }
+                .contentShape(Capsule())
+                .scaleEffect(configuration.isPressed ? 0.96 : 1)
+                .animation(.spring(duration: 0.25, bounce: 0), value: configuration.isPressed)
+                .animation(.easeOut(duration: 0.15), value: hover)
+                .onHover { hover = $0 }
+        }
+}
+
+private extension View {
+    /// The welcome screen's parts come in one after another.
+    func rise(_ shown: Bool, _ i: Int) -> some View {
+        opacity(shown ? 1 : 0)
+            .offset(y: shown ? 0 : 12)
+            .animation(.spring(duration: 0.55, bounce: 0).delay(0.15 + Double(i) * 0.06), value: shown)
     }
 }
 
@@ -43,6 +145,7 @@ struct SignInView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) var dismiss
     @State private var finishing = false
+    @State private var pageLoaded = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -66,8 +169,17 @@ struct SignInView: View {
             }
             .padding(.horizontal, 12).padding(.bottom, 10)
             Divider()
-            SignInWebView { finish() }
+            SignInWebView(onSignedIn: { finish() },
+                          onLoaded: { withAnimation(.easeOut(duration: 0.25)) { pageLoaded = true } })
+                .opacity(pageLoaded ? 1 : 0)
                 .overlay {
+                    if !pageLoaded && !finishing {
+                        VStack(spacing: 12) {
+                            ProgressView().controlSize(.regular)
+                            Text("Opening Google…").font(.system(size: 12.5)).foregroundStyle(.secondary)
+                        }
+                        .transition(.opacity)
+                    }
                     if finishing {
                         VStack(spacing: 12) {
                             ProgressView().controlSize(.large)
@@ -111,8 +223,9 @@ struct SignInView: View {
 
 struct SignInWebView: NSViewRepresentable {
     let onSignedIn: () -> Void
+    var onLoaded: () -> Void = {}
 
-    func makeCoordinator() -> Coordinator { Coordinator(onSignedIn: onSignedIn) }
+    func makeCoordinator() -> Coordinator { Coordinator(onSignedIn: onSignedIn, onLoaded: onLoaded) }
 
     /// Google's standard YouTube Music sign-in entry point.
     static var signInURL: URL {
@@ -168,11 +281,16 @@ struct SignInWebView: NSViewRepresentable {
     /// "Continue" interstitial…), so the user never ends up browsing the website here.
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKHTTPCookieStoreObserver {
         let onSignedIn: () -> Void
+        let onLoaded: () -> Void
+        private var loaded = false
         private var done = false
         private weak var web: WKWebView?
         private var timer: Timer?
 
-        init(onSignedIn: @escaping () -> Void) { self.onSignedIn = onSignedIn }
+        init(onSignedIn: @escaping () -> Void, onLoaded: @escaping () -> Void) {
+            self.onSignedIn = onSignedIn
+            self.onLoaded = onLoaded
+        }
 
         func attach(_ web: WKWebView) {
             self.web = web
@@ -253,7 +371,10 @@ struct SignInWebView: NSViewRepresentable {
             decisionHandler(.allow)
         }
 
-        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { check() }
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            if !loaded { loaded = true; onLoaded() }
+            check()
+        }
         func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { check() }
 
         /// Google sometimes opens "Continue" in a new window: keep it in this sheet.
@@ -537,6 +658,7 @@ struct SettingsView: View {
             }
         case .general:
             SettingsCard("General") {
+                SettingsToggle("Show the Encore logo while starting up", $prefs.launchScreen)
                 SettingsToggle("Show player in the menu bar", $prefs.showMenuBarPlayer)
                 SettingsToggle("Notify when the song changes (while in background)", $prefs.notifyOnTrackChange)
                 SettingsToggle("Single-key shortcuts (Space, M, J, L, R, S, +)", $prefs.singleKeyShortcuts)

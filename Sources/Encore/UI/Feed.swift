@@ -48,10 +48,10 @@ struct FeedView: View {
                     .padding(.bottom, row.spacing)
                 }
             }
+            // While the width is animating (resize, snap, sidebar), the page keeps one wide
+            // layout, clipped by the window, instead of re-laying out every row each frame.
+            .frame(width: model.frozen ? model.overhangWidth : nil, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
-            // While the width is animating, carousels keep one wide layout (clipped by
-            // the window) instead of re-measuring every frame.
-            .environment(\.carouselOverhangWidth, model.frozen ? model.overhangWidth : nil)
             .onPreferenceChange(FeedHeightsKey.self) { model.measured($0) }
             .background(FeedScrollObserver(model: model))
         }
@@ -95,7 +95,6 @@ final class FeedModel: ObservableObject {
     private var width: CGFloat = 0
     private var screenWidth: CGFloat = 0
     private var freezeGeneration = 0
-    private var liveResizing = false
     private var observers: [NSObjectProtocol] = []
 
     init() {
@@ -104,10 +103,18 @@ final class FeedModel: ObservableObject {
             MainActor.assumeIsolated { self?.freeze(for: 0.75) }
         })
         observers.append(nc.addObserver(forName: NSWindow.willStartLiveResizeNotification, object: nil, queue: nil) { [weak self] _ in
-            MainActor.assumeIsolated { self?.liveResizing = true; self?.freeze(for: nil) }
+            MainActor.assumeIsolated { self?.freeze(for: nil) }
         })
         observers.append(nc.addObserver(forName: NSWindow.didEndLiveResizeNotification, object: nil, queue: nil) { [weak self] _ in
-            MainActor.assumeIsolated { self?.liveResizing = false; self?.freeze(for: 0.05) }
+            MainActor.assumeIsolated { self?.freeze(for: 0.05) }
+        })
+        // Snapping, tiling, Zoom and moving to another display resize the window
+        // without a live resize (or without its end): settle once the frame stops changing.
+        observers.append(nc.addObserver(forName: NSWindow.didResizeNotification, object: nil, queue: nil) { [weak self] n in
+            MainActor.assumeIsolated {
+                guard (n.object as? NSWindow)?.inLiveResize == false else { return }
+                self?.freeze(for: 0.25)
+            }
         })
     }
 
@@ -117,20 +124,19 @@ final class FeedModel: ObservableObject {
     /// call (nil: until told otherwise), then lets everything take the new width once.
     private func freeze(for seconds: Double?) {
         guard width > 0 else { return }
+        // A frozen-forever page (nil) still gets checked back on, in case no end arrives.
+        let seconds = seconds ?? 1
         if !frozen {
             overhangWidth = max(screenWidth, width) + 60
-            // Rows out of sight are swapped for exact-height space for the duration
-            // (rebuilt one at a time afterwards), so fewer views move with the page.
-            let near = Set(range(from: top - viewport * 0.2, to: top + viewport * 1.2).map { rows[$0].id })
-            let release = built.filter { !near.contains($0) && heights[$0] != nil }
-            if !release.isEmpty { built.subtract(release) }
             frozen = true
         }
         freezeGeneration += 1
-        guard let seconds else { return }
         let gen = freezeGeneration
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
-            guard let self, gen == self.freezeGeneration, !self.liveResizing else { return }
+            guard let self, gen == self.freezeGeneration else { return }
+            // Still dragging a window edge: check again rather than trusting the end
+            // notification, which tiling and display changes don't always send.
+            if NSApp.windows.contains(where: \.inLiveResize) { self.freeze(for: 0.1); return }
             self.frozen = false
             self.scheduleIdle()
         }

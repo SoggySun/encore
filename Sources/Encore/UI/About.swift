@@ -4,7 +4,7 @@ import SwiftUI
 /// The About window: a glowing icon over slowly drifting colour, the version and
 /// update status (with Check for Updates), and quick links.
 struct AboutView: View {
-    private static let repo = URL(string: "https://github.com/IamTarfeeKham/encore")!
+    private static let repo = URL(string: "https://github.com/SoggySun/encore")!
     @Environment(\.openURL) private var openURL
     @ObservedObject private var updater = Updater.shared
     @ObservedObject private var player = PlayerController.shared

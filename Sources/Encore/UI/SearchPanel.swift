@@ -8,7 +8,6 @@ final class SearchController: ObservableObject {
 
     @Published var visible = false
     /// The search field's frame in window coordinates, so the dropdown can match it.
-    @Published var fieldFrame: CGRect = .zero
     @Published private(set) var suggestions: [String] = []
     @Published private(set) var items: [MediaItem] = []
     @Published private(set) var loading = false
@@ -105,6 +104,7 @@ struct SearchField: View {
     @ObservedObject private var search = SearchController.shared
     @FocusState private var focused: Bool
     @State private var appearedAt = Date()
+    private var active: Bool { focused || search.visible || !model.searchText.isEmpty }
 
     var body: some View {
         HStack(spacing: 7) {
@@ -126,15 +126,15 @@ struct SearchField: View {
             } else if !model.searchText.isEmpty {
                 Button { model.searchText = ""; focused = true } label: { Image(systemName: "xmark.circle.fill") }
                     .buttonStyle(.plain).foregroundStyle(.tertiary)
+            } else if !active {
+                Text("⌘F").font(.system(size: 11, weight: .medium)).foregroundStyle(.tertiary)
             }
         }
         .font(.system(size: 13.5))
         .padding(.horizontal, 14).padding(.vertical, 8)
-        .background(GeometryReader { g in
-            Color.clear
-                .onAppear { SearchController.shared.fieldFrame = g.frame(in: .global) }
-                .onChange(of: g.frame(in: .global)) { _, f in SearchController.shared.fieldFrame = f }
-        })
+        // The whole pill takes the click (icon, padding, edges), not only the text.
+        .contentShape(Capsule())
+        .anchorPreference(key: SearchFieldAnchorKey.self, value: .bounds) { $0 }
         .background(Capsule().fill(Color.primary.opacity(focused ? 0.13 : 0.08)))
         .overlay(Capsule().strokeBorder(Color.primary.opacity(focused ? 0.22 : 0.07), lineWidth: 0.8))
         .shadow(color: .black.opacity(focused ? 0.25 : 0), radius: 10, y: 4)
@@ -146,7 +146,7 @@ struct SearchField: View {
         // Opening the panel takes a click in the field, ⌘F or typing. macOS also
         // re-focuses this field whenever the window becomes active (e.g. after
         // clicking the menu-bar player), and that alone must not pop the panel.
-        .simultaneousGesture(TapGesture().onEnded { search.visible = true })
+        .simultaneousGesture(TapGesture().onEnded { focused = true; search.visible = true })
         .onChange(of: model.searchText) {
             search.queryChanged(model.searchText)
             if focused && model.searchText != model.submittedSearch { search.visible = true }
@@ -160,7 +160,27 @@ struct SearchPanel: View {
     @EnvironmentObject var model: AppModel
     @ObservedObject private var search = SearchController.shared
 
+    /// Room left in the window under the field; past it, the list scrolls.
+    var maxHeight: CGFloat = .infinity
+
     var body: some View {
+        // Its natural height when that fits, otherwise capped and scrolling,
+        // so it never runs past the player bar or the window's bottom edge.
+        ViewThatFits(in: .vertical) {
+            rows
+            ScrollView { rows }.scrollIndicators(.never)
+        }
+        .frame(maxHeight: maxHeight)
+        // Frosted glass, the same width as the search field above it.
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background(Color.black.opacity(0.18), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+            .strokeBorder(LinearGradient(colors: [.white.opacity(0.22), .white.opacity(0.06)], startPoint: .top, endPoint: .bottom), lineWidth: 0.7))
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .shadow(color: .black.opacity(0.3), radius: 28, y: 14)
+    }
+
+    @ViewBuilder private var rows: some View {
         let entries = search.entries
         VStack(alignment: .leading, spacing: 2) {
             if model.searchText.trimmingCharacters(in: .whitespaces).isEmpty {
@@ -192,12 +212,6 @@ struct SearchPanel: View {
             }
         }
         .padding(8)
-        // Frosted glass, the same width as the search field above it.
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .background(Color.black.opacity(0.18), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
-            .strokeBorder(LinearGradient(colors: [.white.opacity(0.22), .white.opacity(0.06)], startPoint: .top, endPoint: .bottom), lineWidth: 0.7))
-        .shadow(color: .black.opacity(0.3), radius: 28, y: 14)
     }
 }
 
@@ -264,4 +278,10 @@ struct SearchEntryRow: View {
         }
         return a
     }
+}
+
+/// Where the search field is, for placing its suggestions panel.
+struct SearchFieldAnchorKey: PreferenceKey {
+    static let defaultValue: Anchor<CGRect>? = nil
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) { value = value ?? nextValue() }
 }

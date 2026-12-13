@@ -139,7 +139,7 @@ struct NowPlayingView: View {
             Spacer(minLength: 0)
             TiltingArtwork(url: player.current?.largeArtwork, side: side, breathing: artworkMoves && player.isPlaying)
                 .scaleEffect(player.isPlaying ? 1 : 0.92)
-                .animation(.spring(duration: 0.6, bounce: 0.25), value: player.isPlaying)
+                .animation(.spring(duration: 0.6, bounce: 0), value: player.isPlaying)
             if let t = player.current {
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 8) {
@@ -768,10 +768,10 @@ private struct NowPlayingPill: View {
         HStack(spacing: 0) {
             if showLayout {
                 segment("lyrics", "Lyrics", "quote.bubble", on: layout == .lyrics) {
-                    withAnimation(.spring(duration: 0.32, bounce: 0.22)) { layout = .lyrics }
+                    withAnimation(.spring(duration: 0.32, bounce: 0)) { layout = .lyrics }
                 }
                 segment("artwork", "Artwork", "photo", on: layout == .artwork) {
-                    withAnimation(.spring(duration: 0.32, bounce: 0.22)) { layout = .artwork }
+                    withAnimation(.spring(duration: 0.32, bounce: 0)) { layout = .artwork }
                 }
                 Rectangle().fill(Color.primary.opacity(0.16)).frame(width: 1, height: 16).padding(.horizontal, 3)
             }
@@ -829,6 +829,6 @@ private struct PillSegmentStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed ? 0.92 : 1)
-            .animation(.spring(duration: 0.2, bounce: 0.4), value: configuration.isPressed)
+            .animation(.spring(duration: 0.2, bounce: 0), value: configuration.isPressed)
     }
 }

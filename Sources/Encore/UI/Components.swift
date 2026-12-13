@@ -90,13 +90,18 @@ struct CardView: View {
                 Artwork(url: item.thumbnail, cornerRadius: isRound ? width / 2 : 12, aspect: aspect,
                         symbol: isRound ? "person.fill" : "music.note", size: width)
                     .frame(width: width)
+                    // Hover reads at a glance: the cover lifts and brightens a touch.
+                    .brightness(hover ? 0.05 : 0)
+                    .shadow(color: .black.opacity(hover ? 0.35 : 0), radius: 12, y: 6)
+                    .scaleEffect(hover ? 1.03 : 1)
                 if hover && item.kind != .artist {
                     Button { player.play(item) } label: {
                         Image(systemName: "play.fill")
                             .font(.system(size: 14, weight: .bold))
                             .foregroundStyle(.white)
-                            .frame(width: 36, height: 36)
-                            .background(.black.opacity(0.5), in: Circle())
+                            .frame(width: 38, height: 38)
+                            .background(Color.accentColor, in: Circle())
+                            .shadow(color: .black.opacity(0.35), radius: 6, y: 3)
                     }
                     .buttonStyle(.plain)
                     .padding(8)
@@ -128,7 +133,7 @@ struct CardView: View {
                 if hover { hover = false }
                 return
             }
-            withAnimation(.spring(duration: 0.25, bounce: 0.2)) { hover = h }
+            withAnimation(.spring(duration: 0.25, bounce: 0)) { hover = h }
         }
         .onTapGesture { model.open(item) }
         .contextMenu { ItemMenu(item: item) }
@@ -341,7 +346,7 @@ struct TrackRow: View {
         .padding(.vertical, 7)
         .background {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Color.primary.opacity(isCurrent ? 0.08 : (hover ? 0.06 : 0)))
+                .fill(Color.primary.opacity(isCurrent ? 0.08 : (hover ? 0.12 : 0)))
         }
         // Hairline between rows (hidden under the hover/current highlight).
         .overlay(alignment: .bottom) {
@@ -412,7 +417,6 @@ struct ShelfView: View {
     /// carousel doesn't re-render the shelf every frame.
     @State private var pageIndex = 0
     @State private var scrollRequest: Int?
-    @Environment(\.carouselOverhangWidth) private var overhang
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -482,7 +486,7 @@ struct ShelfView: View {
     }
 
     private var cards: some View {
-        OverhangLayout(width: overhang) { ScrollViewReader { proxy in
+        CarouselLayout(key: [shelf.items.count, Int(Prefs.shared.cardWidth)]) { ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
                 // Not lazy: a shelf holds 10–25 cards, built ahead of time by the feed.
                 // A lazy stack only creates the cards visible at layout time, which left
@@ -509,7 +513,7 @@ struct ShelfView: View {
 
     private var quickPicks: some View {
         let columns = stride(from: 0, to: shelf.items.count, by: 4).map { Array(shelf.items[$0..<min($0 + 4, shelf.items.count)]) }
-        return OverhangLayout(width: overhang) { ScrollViewReader { proxy in
+        return CarouselLayout(key: shelf.items.count) { ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 16) {
                     ForEach(Array(columns.enumerated()), id: \.offset) { ci, col in
@@ -714,38 +718,34 @@ struct TextLinkStyle: ButtonStyle {
     }
 }
 
-// MARK: - Carousel overhang
+// MARK: - Carousel layout
 
-private struct CarouselOverhangWidthKey: EnvironmentKey {
-    static let defaultValue: CGFloat? = nil
-}
+/// Wraps a horizontal carousel. Its height never depends on the width it's offered
+/// (cards and columns have fixed widths), so it's measured once per `key` and reused
+/// for every width: re-measuring sized every card in every carousel on each layout of
+/// a window resize, snap or sidebar slide, which was most of each of those frames.
+struct CarouselLayout: Layout {
+    /// Anything that changes the carousel's height (items, card size).
+    var key: AnyHashable
 
-extension EnvironmentValues {
-    /// While a page's width is animating (sidebar, window resize), carousels are laid
-    /// out once at this width and simply clipped by the window, instead of being
-    /// re-measured on every frame. nil: normal layout.
-    var carouselOverhangWidth: CGFloat? {
-        get { self[CarouselOverhangWidthKey.self] }
-        set { self[CarouselOverhangWidthKey.self] = newValue }
-    }
-}
+    /// One size per height asked for: a layout pass asks with several (nil, ∞, exact).
+    struct Cache { var key: AnyHashable?; var sizes: [CGFloat: CGSize] = [:] }
+    func makeCache(subviews: Subviews) -> Cache { Cache() }
+    /// SwiftUI calls this whenever the shelf re-renders; keep the sizes (`key` decides).
+    func updateCache(_ cache: inout Cache, subviews: Subviews) {}
 
-/// Takes the width it's offered, but lays its child out at `width` (when set),
-/// starting at its leading edge; the extra simply runs past the trailing edge.
-struct OverhangLayout: Layout {
-    var width: CGFloat?
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
         guard let child = subviews.first else { return .zero }
-        let childWidth = width ?? proposal.width
-        let size = child.sizeThatFits(ProposedViewSize(width: childWidth, height: proposal.height))
+        if cache.key != key { cache = Cache(key: key) }
+        let h = proposal.height ?? -1
+        let size = cache.sizes[h] ?? child.sizeThatFits(proposal)
+        cache.sizes[h] = size
         return CGSize(width: proposal.width ?? size.width, height: size.height)
     }
 
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        guard let child = subviews.first else { return }
-        child.place(at: bounds.origin, anchor: .topLeading,
-                    proposal: ProposedViewSize(width: width ?? bounds.width, height: bounds.height))
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
+        subviews.first?.place(at: bounds.origin, anchor: .topLeading,
+                              proposal: ProposedViewSize(width: bounds.width, height: bounds.height))
     }
 }
 

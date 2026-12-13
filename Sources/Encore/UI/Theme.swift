@@ -1,3 +1,4 @@
+import QuartzCore
 import SwiftUI
 import AppKit
 import Combine
@@ -543,6 +544,8 @@ struct PillPicker<Value: Hashable>: View {
     var tipEdge: VerticalEdge = .top
     @Namespace private var ns
     @State private var hovered: Value?
+    /// 0…1: how far the sliding pill is stretched along its travel (squash and stretch).
+    @State private var stretch: CGFloat = 0
 
     init(selection: Binding<Value>, options: [(Value, String, String?)], compact: Bool = false, onGlass: Bool = false,
          iconOnly: Bool = false, tipEdge: VerticalEdge = .top) {
@@ -561,7 +564,13 @@ struct PillPicker<Value: Hashable>: View {
             ForEach(options, id: \.value) { opt in
                 let on = opt.value == selection
                 let button = Button {
-                    withAnimation(.spring(duration: 0.32, bounce: 0.22)) { selection = opt.value }
+                    guard opt.value != selection else { return }
+                    // Stretch as it sets off, glide over, settle back to round on arrival.
+                    withAnimation(.easeOut(duration: 0.1)) { stretch = 1 }
+                    withAnimation(.spring(duration: 0.3, bounce: 0)) { selection = opt.value }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                        withAnimation(.spring(duration: 0.3, bounce: 0)) { stretch = 0 }
+                    }
                 } label: {
                     HStack(spacing: 5) {
                         if let s = opt.symbol {
@@ -581,6 +590,7 @@ struct PillPicker<Value: Hashable>: View {
                             Capsule()
                                 .fill(Color.primary.opacity(0.18))
                                 .shadow(color: .black.opacity(0.18), radius: 3, y: 1)
+                                .scaleEffect(x: 1 + 0.12 * stretch, y: 1 - 0.12 * stretch)
                                 .matchedGeometryEffect(id: "pill", in: ns)
                         } else if hovered == opt.value {
                             Capsule().fill(Color.primary.opacity(0.08))
@@ -605,7 +615,7 @@ private struct PillOptionStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed ? 0.94 : 1)
-            .animation(.spring(duration: 0.2, bounce: 0.4), value: configuration.isPressed)
+            .animation(.spring(duration: 0.2, bounce: 0), value: configuration.isPressed)
     }
 }
 
@@ -643,7 +653,7 @@ struct CapsuleButtonStyle: ButtonStyle {
                 .scaleEffect(configuration.isPressed ? 0.95 : 1)
                 .opacity(enabled ? 1 : 0.45)
                 .contentShape(Capsule())
-                .animation(.spring(duration: 0.2, bounce: 0.35), value: configuration.isPressed)
+                .animation(.spring(duration: 0.2, bounce: 0), value: configuration.isPressed)
                 .animation(.easeOut(duration: 0.15), value: hover)
                 .onHover { hover = $0 }
         }
@@ -717,6 +727,41 @@ extension View {
 /// Motion used for sliding panels (sidebar, queue): a soft, slightly fluid spring.
 enum Motion {
     static let panel = Animation.spring(response: 0.42, dampingFraction: 0.86)
+    /// Everyday UI (dropdowns, popovers, presses, hovers): 250 ms, no overshoot.
+    static let snappy = Animation.spring(duration: 0.25, bounce: 0)
+    /// Popovers and menus grow from 95% (never from nothing) and leave faster than they came.
+    static func popover(anchor: UnitPoint = .top) -> AnyTransition {
+        .asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.95, anchor: anchor)),
+                    removal: .opacity.animation(.easeIn(duration: 0.12)))
+    }
+}
+
+/// Shared by the rows of one list, so only the first screenful animates on open;
+/// rows scrolled back into view later (re-created by a lazy stack) just appear.
+final class StaggerClock { var start: CFTimeInterval? }
+
+/// The rows of a freshly shown list come in one after another.
+struct StaggerIn: ViewModifier {
+    let index: Int
+    let clock: StaggerClock
+    @State private var shown = false
+    func body(content: Content) -> some View {
+        content
+            .opacity(shown ? 1 : 0)
+            .offset(y: shown ? 0 : 6)
+            .onAppear {
+                guard !shown else { return }
+                let now = CACurrentMediaTime()
+                let start = clock.start ?? now
+                clock.start = start
+                guard index < 14, now - start < 0.4 else { shown = true; return }
+                withAnimation(.easeOut(duration: 0.25).delay(Double(index) * 0.025)) { shown = true }
+            }
+    }
+}
+
+extension View {
+    func staggerIn(_ index: Int, _ clock: StaggerClock) -> some View { modifier(StaggerIn(index: index, clock: clock)) }
 }
 
 

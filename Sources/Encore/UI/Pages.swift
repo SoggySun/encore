@@ -89,7 +89,7 @@ struct ShelvesPage: View {
                 Self.cache[key] = (p, Date())
                 show(p)
             } catch is CancellationError {
-            } catch { if page == nil { self.error = error.localizedDescription } }
+            } catch { if page == nil { self.error = error.localizedDescription }; AppModel.shared.launchFinished() }
         }
     }
 
@@ -97,6 +97,10 @@ struct ShelvesPage: View {
         var merged = p
         if chip != nil, let old = page { merged.chips = old.chips }
         page = merged; extra = []; continuation = p.continuation; error = nil
+        AppModel.shared.launchFinished()
+        if AppModel.shared.welcomeArt.isEmpty {
+            AppModel.shared.welcomeArt = Array(p.shelves.flatMap(\.items).compactMap(\.thumbnail).prefix(40))
+        }
         usedSeeds = []; discoveryExhausted = false; continuationFailures = 0
     }
 
@@ -296,11 +300,11 @@ struct ChipStyle: ButtonStyle {
                 .padding(.horizontal, 14).padding(.vertical, fill ? 9 : 6)
                 .frame(maxWidth: fill ? .infinity : nil)
                 .foregroundStyle(selected ? Color(nsColor: .windowBackgroundColor) : .primary)
-                .background(Capsule().fill(selected ? Color.primary : Color.primary.opacity(configuration.isPressed ? 0.2 : (hover ? 0.14 : 0.08))))
-                .overlay(Capsule().strokeBorder(Color.white.opacity(hover ? 0.2 : 0.06), lineWidth: 0.6))
+                .background(Capsule().fill(selected ? Color.primary : Color.primary.opacity(configuration.isPressed ? 0.26 : (hover ? 0.2 : 0.08))))
+                .overlay(Capsule().strokeBorder(Color.white.opacity(hover ? 0.3 : 0.06), lineWidth: 0.7))
                 .cursorSheen(Capsule(), strength: selected ? 0.1 : 0.22)
                 .contentShape(Capsule())
-                .scaleEffect(configuration.isPressed ? 0.97 : 1)
+                .scaleEffect(configuration.isPressed ? 0.97 : (hover ? 1.03 : 1))
                 .animation(.easeOut(duration: 0.15), value: hover)
                 .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
                 .onHover { hover = $0 }
@@ -337,6 +341,7 @@ struct CollectionView: View {
     private var model: AppModel { .shared }
     @State private var page: CollectionPage?
     @State private var tracks: [MediaItem] = []
+    @State private var stagger = StaggerClock()
     @State private var continuation: String?
     /// Failed attempts to load the next page; a network blip shouldn't end the list early.
     @State private var loadFailures = 0
@@ -531,6 +536,7 @@ struct CollectionView: View {
                 player.play(tracks: list, startAt: list.firstIndex { $0.videoId == item.videoId } ?? 0)
             }
             .listChrome(top: 1, bottom: 1)
+            .staggerIn(i, stagger)
         }
         if continuation != nil {
             ProgressView().frame(maxWidth: .infinity).padding().onAppear { loadMore() }.listChrome()

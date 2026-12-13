@@ -79,7 +79,7 @@ struct ContentView: View {
                     .zIndex(model.showNowPlaying ? 1.5 : 0.25)
 
                 VStack {
-                    TopBar()
+                    TopBar(compact: geo.size.width < 760)
                         .frame(height: Self.topBarHeight)
                         .background(WindowDragArea())
                     Spacer()
@@ -110,7 +110,7 @@ struct ContentView: View {
                 if model.showNowPlaying {
                     NowPlayingView()
                         .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity),
-                                                removal: .move(edge: .bottom).combined(with: .opacity)))
+                                                removal: .move(edge: .bottom).combined(with: .opacity).animation(.easeIn(duration: 0.22))))
                         .zIndex(1)
                 }
 
@@ -124,17 +124,6 @@ struct ContentView: View {
                     Color.black.opacity(0.001)
                         .onTapGesture { search.visible = false }
                         .zIndex(4)
-                    let field = search.fieldFrame
-                    VStack(alignment: .leading) {
-                        SearchPanel()
-                            .frame(width: max(360, field.width))
-                            .transition(.opacity.combined(with: .scale(scale: 0.97, anchor: .top)))
-                        Spacer()
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.leading, field.width > 0 ? field.minX : 0)
-                    .padding(.top, Self.topBarHeight - 2)
-                    .zIndex(5)
                 }
 
                 if model.showCommandMenu {
@@ -143,7 +132,7 @@ struct ContentView: View {
                         .transition(.opacity)
                         .zIndex(4.5)
                     VStack { CommandPalette().padding(.top, 90); Spacer() }
-                        .transition(.opacity.combined(with: .scale(scale: 0.97, anchor: .top)))
+                        .transition(Motion.popover())
                         .zIndex(4.6)
                 }
 
@@ -159,13 +148,36 @@ struct ContentView: View {
                     .padding(.horizontal, 16).padding(.vertical, 10)
                     .glassPanel(20)
                     .padding(.bottom, PlayerBar.height + 26)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity),
+                                            removal: .opacity.animation(.easeIn(duration: 0.15))))
                     .zIndex(3)
+                }
+            }
+            // The suggestions panel hangs off the field's own bounds, resolved in the same
+            // layout pass (an anchor), so it's never placed from a stale position.
+            .overlayPreferenceValue(SearchFieldAnchorKey.self) { anchor in
+                GeometryReader { proxy in
+                    ZStack(alignment: .topLeading) {
+                        Color.clear
+                        if search.visible, let anchor {
+                            let field = proxy[anchor]
+                            // As wide as the field (never cramped), kept inside the window.
+                            let width = min(max(field.width, 340), proxy.size.width - 24)
+                            let x = max(12, min(field.minX, proxy.size.width - width - 12))
+                            // Stops above the player bar.
+                            SearchPanel(maxHeight: max(120, proxy.size.height - field.maxY - 6 - PlayerBar.height - Self.panelGap * 2 - 8))
+                                .frame(width: width)
+                                .alignmentGuide(.leading) { _ in -x }
+                                .alignmentGuide(.top) { _ in -(field.maxY + 6) }
+                                .transition(Motion.popover())
+                        }
+                    }
                 }
             }
             .onContinuousHover(coordinateSpace: .local) { phase in
                 if case .active(let p) = phase { PointerTracker.shared.update(p, in: geo.size) }
             }
+            .onChange(of: geo.size.width < 760, initial: true) { _, narrow in SidebarState.shared.fit(narrow: narrow) }
         }
         .ignoresSafeArea()
         .background(WindowConfigurator())
@@ -175,15 +187,19 @@ struct ContentView: View {
         .animation(.spring(duration: 0.35), value: model.toast)
         .onReceive(NotificationCenter.default.publisher(for: .openMiniPlayer)) { _ in MiniPlayer.toggle(openWindow) }
         .onAppear { WindowOpener.open = openWindow }
-        .animation(.spring(duration: 0.25, bounce: 0.15), value: search.visible)
-        .animation(.spring(duration: 0.25, bounce: 0.15), value: model.showCommandMenu)
+        .animation(Motion.snappy, value: search.visible)
+        .animation(Motion.snappy, value: model.showCommandMenu)
         .sheet(isPresented: $model.showSignIn) { SignInView().appAccent() }
         .sheet(isPresented: $model.editingSidebar) { EditSidebarView().appAccent() }
         .sheet(isPresented: Binding(get: { model.newPlaylistFor != nil }, set: { if !$0 { model.newPlaylistFor = nil } })) {
             NewPlaylistSheet(videoIds: model.newPlaylistFor ?? []).appAccent()
         }
         .overlay {
-            if model.signedIn == false && !model.showSignIn { SignInPrompt() }
+            // Waits for the launch screen, so it arrives as the next step rather than out of nowhere.
+            if model.signedIn == false && !model.showSignIn && !model.launching { SignInPrompt() }
+        }
+        .overlay {
+            if model.launching { LaunchScreen().transition(.opacity) }
         }
     }
 }
@@ -415,7 +431,7 @@ struct SidebarRow: View {
                 .fill(selected ? Color.primary.opacity(0.15) : (pressed ? Color.primary.opacity(0.12) : (hover ? Color.primary.opacity(0.07) : .clear)))
         }
         .scaleEffect(pressed ? 0.97 : 1)
-        .animation(.spring(duration: 0.18, bounce: 0.3), value: pressed)
+        .animation(.spring(duration: 0.18, bounce: 0), value: pressed)
         .animation(.easeOut(duration: 0.12), value: hover)
         .animation(.easeOut(duration: 0.15), value: selected)
         .contentShape(Rectangle())

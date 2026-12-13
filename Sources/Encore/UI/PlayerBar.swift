@@ -185,13 +185,15 @@ struct BarIconStyle: ButtonStyle {
             configuration.label
                 .font(.system(size: size, weight: .medium))
                 .frame(width: diameter, height: diameter)
-                .background(Circle().fill(Color.primary.opacity(configuration.isPressed ? 0.28 : (hover ? 0.16 : 0))))
-                .overlay(Circle().strokeBorder(Color.primary.opacity(hover ? 0.12 : 0), lineWidth: 0.5))
+                // Hover has to read at a glance on glass: a clear fill and ring, a slight
+                // lift, and the resting icon a step dimmer so the hovered one stands out.
+                .background(Circle().fill(Color.primary.opacity(configuration.isPressed ? 0.3 : (hover ? 0.22 : 0))))
+                .overlay(Circle().strokeBorder(Color.primary.opacity(hover ? 0.2 : 0), lineWidth: 0.7))
                 .cursorSheen(Circle(), strength: 0.16)
                 .contentShape(Circle())
-                .scaleEffect(configuration.isPressed ? 0.86 : 1)
-                .opacity(enabled ? (hover ? 1 : 0.85) : 0.35)
-                .animation(.spring(duration: 0.2, bounce: 0.4), value: configuration.isPressed)
+                .scaleEffect(configuration.isPressed ? 0.86 : (hover ? 1.06 : 1))
+                .opacity(enabled ? (hover ? 1 : 0.75) : 0.35)
+                .animation(.spring(duration: 0.2, bounce: 0), value: configuration.isPressed)
                 .animation(.easeOut(duration: 0.15), value: hover)
                 .onHover { hover = $0 && enabled }
         }
@@ -317,9 +319,9 @@ struct ScrubberBar: View {
                     case .ended: hoverX = nil
                     }
                 }
-                .onHover { h in withAnimation(.spring(duration: 0.25, bounce: 0.3)) { hover = h } }
+                .onHover { h in withAnimation(.spring(duration: 0.25, bounce: 0)) { hover = h } }
                 .scaleEffect(x: 1, y: hover ? 1.08 : 1)
-                .animation(.spring(duration: 0.25, bounce: 0.3), value: dragValue != nil)
+                .animation(.spring(duration: 0.25, bounce: 0), value: dragValue != nil)
             }
             .frame(height: 22)
             if showTimes { time(clock.duration).frame(width: 40, alignment: .leading) }
@@ -435,7 +437,7 @@ struct VolumeControl: View {
                     .onEnded { _ in withAnimation(.easeOut(duration: 0.25)) { dragging = false } })
             }
             .frame(height: 24)
-            .animation(.spring(duration: 0.25, bounce: 0.3), value: active)
+            .animation(.spring(duration: 0.25, bounce: 0), value: active)
         }
         .onHover { hover = $0 }
         .background(ScrollWheelCatcher { dy in
@@ -485,7 +487,7 @@ struct PlayPauseGlyph: View {
                 .scaleEffect(playing ? 0.6 : 1)
         }
         .frame(width: size, height: size)
-        .animation(.spring(duration: 0.25, bounce: 0.3), value: playing)
+        .animation(.spring(duration: 0.25, bounce: 0), value: playing)
     }
 }
 

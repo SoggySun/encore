@@ -141,7 +141,8 @@ struct Artwork: View {
     @State private var loadedKey: String?
 
     private var maxPixel: Int {
-        let scale = NSScreen.main?.backingScaleFactor ?? 2
+        // The window's own display, not the main one (they differ with an external monitor).
+        let scale = displayScale
         let px = Int(size * scale)
         // Bucket sizes so the same artwork is reused across views.
         for b in [96, 160, 256, 400, 600, 900, 1200] where px <= b { return b }
@@ -149,6 +150,7 @@ struct Artwork: View {
     }
 
     @State private var fade = false
+    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)

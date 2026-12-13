@@ -7,6 +7,8 @@ import SwiftUI
 struct TopBar: View {
     @EnvironmentObject var model: AppModel
     @ObservedObject private var sidebarState = SidebarState.shared
+    /// Small window: the bar drops the wordmark and tightens up, so everything still fits.
+    var compact = false
 
     /// Visual gap between neighbouring glyphs, used throughout the bar.
     static let gap: CGFloat = 20
@@ -25,9 +27,11 @@ struct TopBar: View {
         HStack(spacing: 0) {
             left.fixedSize()
             HStack(spacing: 0) {
-                Spacer(minLength: Self.searchMargin)
-                SearchField().frame(maxWidth: 900)
-                Spacer(minLength: Self.searchMargin)
+                Spacer(minLength: compact ? 12 : Self.searchMargin)
+                // Fills the gap between the groups on small windows, capped on big ones
+                // (like Spotlight), and centred in that gap.
+                SearchField().frame(minWidth: 90, maxWidth: 460)
+                Spacer(minLength: compact ? 12 : Self.searchMargin)
             }
             .frame(maxWidth: .infinity)
             right.fixedSize()
@@ -50,7 +54,7 @@ struct TopBar: View {
             }
             .buttonStyle(BarIconStyle(size: 14))
             .hoverTip(model.sidebarVisible ? "Hide sidebar" : "Show sidebar", keys: .toggleSidebar, edge: .bottom)
-            AppLogo()
+            AppLogo(showName: !compact)
                 .onTapGesture { model.goHome() }
                 .hoverTip("Home", edge: .bottom)
                 .padding(.leading, Self.gap - 6)
@@ -111,10 +115,11 @@ struct AppMark: View {
 }
 
 struct AppLogo: View {
+    var showName = true
     var body: some View {
         HStack(spacing: 8) {
             AppMark(size: 24)
-            Text(AppInfo.name).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+            if showName { Text(AppInfo.name).font(.system(size: 14, weight: .semibold)).lineLimit(1) }
         }
         .fixedSize()
         .contentShape(Rectangle())
@@ -293,7 +298,7 @@ struct HoverTip: ViewModifier {
                         .alignmentGuide(HorizontalAlignment.trailing) { d in d[.trailing] }
                         .offset(y: edge == .top ? -34 : 34)
                         .allowsHitTesting(false)
-                        .transition(.opacity.combined(with: .scale(scale: 0.92)))
+                        .transition(Motion.popover(anchor: .center))
                         .zIndex(100)
                         .accessibilityHidden(true)
                 }
@@ -343,5 +348,45 @@ struct PillMenu<Value: Hashable>: View {
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
+    }
+}
+
+/// Shown while Encore starts up: the mark settles in over the app's own dark
+/// background, then lifts away once the first page is ready.
+struct LaunchScreen: View {
+    @State private var shown = false
+    @State private var glow = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private let pink = Color(red: 1, green: 0.27, blue: 0.47)
+
+    var body: some View {
+        ZStack {
+            Color(nsColor: .windowBackgroundColor).ignoresSafeArea()
+            Color.black.opacity(0.35).ignoresSafeArea()
+            // Soft spotlight behind the mark, breathing slowly while we wait.
+            Circle()
+                .fill(RadialGradient(colors: [pink.opacity(0.32), .clear], center: .center, startRadius: 0, endRadius: 170))
+                .frame(width: 340, height: 340)
+                .scaleEffect(glow ? 1.08 : 0.92)
+                .opacity(shown ? 1 : 0)
+            VStack(spacing: 18) {
+                AppMark(size: 92)
+                    .shadow(color: .black.opacity(0.4), radius: 20, y: 10)
+                    .scaleEffect(shown ? 1 : 0.9)
+                Text("Encore")
+                    .font(.system(size: 22, weight: .bold, design: .rounded))
+                    .opacity(shown ? 1 : 0)
+                    .offset(y: shown ? 0 : 6)
+            }
+            .opacity(shown ? 1 : 0)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {}   // nothing behind is clickable until it's ready
+        .onAppear {
+            withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .spring(duration: 0.6, bounce: 0)) { shown = true }
+            guard !reduceMotion else { return }
+            withAnimation(.easeInOut(duration: 1.4).repeatForever(autoreverses: true)) { glow = true }
+        }
+        .accessibilityLabel("Encore is starting")
     }
 }

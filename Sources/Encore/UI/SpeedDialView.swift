@@ -76,7 +76,7 @@ struct SpeedDialTile: View {
                 .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
         }
         .contentShape(Rectangle())
-        .onHover { h in withAnimation(.spring(duration: 0.28, bounce: 0.25)) { hover = h } }
+        .onHover { h in withAnimation(.spring(duration: 0.28, bounce: 0)) { hover = h } }
         .onTapGesture { PlayerController.shared.play(item) }
         .contextMenu {
             Button("Play") { PlayerController.shared.play(item) }
