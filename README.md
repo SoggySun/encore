@@ -25,12 +25,7 @@
   <a href="docs/ARCHITECTURE.md">Architecture</a>
 </p>
 
-<p align="center">
-  <a href="docs/media/encore-launch.mp4">
-    <img src="docs/media/encore-launch.jpg" width="860" alt="Watch the 20-second Encore launch video">
-  </a>
-  <br><sub>Click to watch the launch video (20 s).</sub>
-</p>
+https://github.com/user-attachments/assets/ad9ed2b3-3770-4d98-b6e7-bf348c194970
 
 > [!NOTE]
 > Encore is an independent, unofficial project. It isn't affiliated with Google, YouTube or Apple. You sign in with your own YouTube Music account, and Premium works as usual (no ads, higher-quality audio).
