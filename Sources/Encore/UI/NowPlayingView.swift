@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import Combine
+import AVFoundation
 
 struct NowPlayingView: View {
     @EnvironmentObject var player: PlayerController
@@ -167,12 +168,17 @@ struct TiltingArtwork: View {
     let side: CGFloat
     var breathing = false
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject private var prefs = Prefs.shared
 
     var body: some View {
         BreathingHost(active: breathing) {
-            TiltCard(url: url, side: side).environment(\.colorScheme, scheme)
+            TiltCard(url: url, side: side, motion: prefs.animatedCovers && !reduceMotion).environment(\.colorScheme, scheme)
         }
         .frame(width: side, height: side)
+        .task(id: "\(url?.absoluteString ?? "")|\(prefs.animatedCovers)") {
+            MotionArt.shared.update(for: PlayerController.shared.current, enabled: prefs.animatedCovers)
+        }
     }
 }
 
@@ -181,9 +187,22 @@ struct TiltingArtwork: View {
 private struct TiltCard: View {
     let url: URL?
     let side: CGFloat
+    var motion = false
     @ObservedObject private var pointer = PointerTracker.shared
+    @ObservedObject private var motionArt = MotionArt.shared
     var body: some View {
         Artwork(url: url, cornerRadius: 18, size: side)
+            .overlay {
+                // Apple Music's animated cover, when the user's MusicKit key finds one; fades in over the still.
+                if motion, let clip = motionArt.current {
+                    MotionCover(url: clip).id(clip)
+                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                } else if motion, side >= 120 {
+                    // No clip (or no key): the still cover itself drifts and catches the light.
+                    LivingCover(url: url, side: side).id(url)
+                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                }
+            }
             .frame(width: side, height: side)
             .shadow(color: .black.opacity(0.5), radius: 34, y: 20)
             .rotation3DEffect(.degrees((pointer.point.y - 0.5) * -7), axis: (x: 1, y: 0, z: 0), perspective: 0.6)
@@ -830,5 +849,81 @@ private struct PillSegmentStyle: ButtonStyle {
         configuration.label
             .scaleEffect(configuration.isPressed ? 0.92 : 1)
             .animation(.spring(duration: 0.2, bounce: 0), value: configuration.isPressed)
+    }
+}
+
+/// A muted, looping animated cover (an HLS clip from Apple Music) that fades in
+/// over the still artwork once its first frame is ready.
+struct MotionCover: NSViewRepresentable {
+    let url: URL
+    func makeNSView(context: Context) -> MotionCoverView { MotionCoverView(url: url) }
+    func updateNSView(_ v: MotionCoverView, context: Context) {}
+}
+
+final class MotionCoverView: NSView {
+    private let player = AVQueuePlayer()
+    private var looper: AVPlayerLooper?
+    private let videoLayer = AVPlayerLayer()
+    private var ready: NSKeyValueObservation?
+
+    init(url: URL) {
+        super.init(frame: .zero)
+        wantsLayer = true
+        player.isMuted = true
+        player.preventsDisplaySleepDuringVideoPlayback = false
+        videoLayer.player = player
+        videoLayer.videoGravity = .resizeAspectFill
+        videoLayer.opacity = 0
+        layer?.addSublayer(videoLayer)
+        looper = AVPlayerLooper(player: player, templateItem: AVPlayerItem(url: url))
+        ready = videoLayer.observe(\.isReadyForDisplay, options: [.new]) { [weak self] l, _ in
+            guard l.isReadyForDisplay else { return }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                let fade = CABasicAnimation(keyPath: "opacity")
+                fade.fromValue = 0; fade.toValue = 1; fade.duration = 0.6
+                self.videoLayer.add(fade, forKey: "fade")
+                self.videoLayer.opacity = 1
+            }
+        }
+        player.play()
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layout() {
+        super.layout()
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        videoLayer.frame = bounds
+        CATransaction.commit()
+    }
+
+    deinit { player.pause() }
+}
+
+/// A made-up animated cover for songs without one: the artwork slowly pans and
+/// zooms (a Ken Burns drift) while a soft band of light sweeps across now and then.
+private struct LivingCover: View {
+    let url: URL?
+    let side: CGFloat
+    @State private var drift = false
+    @State private var sweep = false
+
+    var body: some View {
+        Artwork(url: url, cornerRadius: 0, size: side)
+            .frame(width: side, height: side)
+            .scaleEffect(drift ? 1.12 : 1.02, anchor: drift ? .topLeading : .bottomTrailing)
+            .overlay {
+                LinearGradient(colors: [.clear, .white.opacity(0.16), .clear],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                    .frame(width: side * 0.6, height: side * 2)
+                    .rotationEffect(.degrees(20))
+                    .offset(x: sweep ? side * 1.1 : -side * 4.5)  // long run-up: the band is visible ~3 s of every 7
+                    .blendMode(.plusLighter)
+            }
+            .onAppear {
+                withAnimation(.easeInOut(duration: 16).repeatForever(autoreverses: true)) { drift = true }
+                withAnimation(.linear(duration: 7).repeatForever(autoreverses: false)) { sweep = true }
+            }
+            .allowsHitTesting(false)
     }
 }

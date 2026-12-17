@@ -1,5 +1,6 @@
 import SwiftUI
 import WebKit
+import UniformTypeIdentifiers
 
 /// The welcome screen for signed-out users: a full window of drifting cover art
 /// behind one clear choice, the way Apple Music and Spotify greet you.
@@ -550,6 +551,7 @@ struct SettingsView: View {
                 }
                 SettingsToggle("Gently animate the artwork view", $prefs.artworkMotion,
                                detail: "In the Artwork view the cover breathes slowly and the background drifts a little more. Off when Reduce Motion is on.")
+                AnimatedCoverSettings()
             }
             SettingsCard("Mini players") {
                 SettingsToggle("Liquid Glass mini player and menu bar player", $prefs.glassMiniPlayers,
@@ -854,6 +856,46 @@ struct ResetButton: View {
     }
 }
 
+
+/// Settings › Now Playing › animated covers, plus the MusicKit key they need.
+private struct AnimatedCoverSettings: View {
+    @ObservedObject private var prefs = Prefs.shared
+    @ObservedObject private var motion = MotionArt.shared
+    @State private var keyID = ""
+    @State private var teamID = ""
+    @State private var error: String?
+
+    var body: some View {
+        SettingsToggle("Animated covers", $prefs.animatedCovers,
+                       detail: "The cover slowly drifts and catches the light. With your own MusicKit key from developer.apple.com, songs that have an Apple Music animated cover play it instead. Off when Reduce Motion is on.")
+        if motion.hasKey {
+            SettingsRow("MusicKit key", detail: "Added. It stays on this Mac and is only used to look up covers.") {
+                Button("Remove key") { motion.setKey(nil) }.buttonStyle(CapsuleButtonStyle(prominent: false))
+            }
+        } else {
+            SettingsRow("Key ID", detail: "Optional.") { TextField("10 characters", text: $keyID).textFieldStyle(.roundedBorder).frame(width: 180) }
+            SettingsRow("Team ID") { TextField("10 characters", text: $teamID).textFieldStyle(.roundedBorder).frame(width: 180) }
+            SettingsRow("Key file", detail: error ?? "The AuthKey_….p8 file you downloaded when you made the key.") {
+                Button("Choose…", action: chooseKey).buttonStyle(CapsuleButtonStyle(prominent: true))
+                    .disabled(keyID.trimmingCharacters(in: .whitespaces).isEmpty || teamID.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        }
+    }
+
+    private func chooseKey() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.init(filenameExtension: "p8") ?? .data]
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url,
+              let pem = try? String(contentsOf: url, encoding: .utf8) else { return }
+        let key = MusicKitKey(keyID: keyID.trimmingCharacters(in: .whitespaces),
+                              teamID: teamID.trimmingCharacters(in: .whitespaces), pem: pem)
+        guard key.isValid else { error = "That file isn't a MusicKit key (.p8). Choose the AuthKey file from Apple."; return }
+        error = nil
+        motion.setKey(key)
+        MotionArt.shared.update(for: PlayerController.shared.current, enabled: prefs.animatedCovers)
+    }
+}
 
 /// Settings › General › Updates.
 struct UpdatesSettings: View {

@@ -74,6 +74,7 @@ final class Prefs: ObservableObject {
     @Published var lockScreenArtwork: Bool { didSet { d.set(lockScreenArtwork, forKey: "lockScreenArtwork") } }
     /// The artwork view moves gently: the cover breathes, the background drifts a little more.
     @Published var artworkMotion: Bool { didSet { d.set(artworkMotion, forKey: "artworkMotion") } }
+    @Published var animatedCovers: Bool { didSet { d.set(animatedCovers, forKey: "animatedCovers") } }
     @Published var backgroundMotion: Double { didSet { d.set(backgroundMotion, forKey: "backgroundMotion") } }
     @Published var followCursor: Bool { didSet { d.set(followCursor, forKey: "followCursor") } }
     @Published var backgroundDim: Double { didSet { d.set(backgroundDim, forKey: "backgroundDim") } }
@@ -164,6 +165,7 @@ final class Prefs: ObservableObject {
         // Earlier versions had a lyrics on/off button; "off" was this artwork view.
         nowPlayingLayout = s("nowPlayingLayout", b("showLyrics", true) ? .lyrics : .artwork)
         artworkMotion = b("artworkMotion", true)
+        animatedCovers = b("animatedCovers", true)
         appIconSymbol = s("appIconSymbol", .spotlight)
         appIconStyle = s("appIconStyle", .automatic)
         lockScreenArtwork = b("lockScreenArtwork", true)
