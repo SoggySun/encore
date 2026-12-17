@@ -162,15 +162,19 @@ struct SearchPanel: View {
 
     /// Room left in the window under the field; past it, the list scrolls.
     var maxHeight: CGFloat = .infinity
+    @State private var contentHeight: CGFloat = 0
 
     var body: some View {
         // Its natural height when that fits, otherwise capped and scrolling,
         // so it never runs past the player bar or the window's bottom edge.
-        ViewThatFits(in: .vertical) {
-            rows
-            ScrollView { rows }.scrollIndicators(.never)
+        // Sized to the measured rows: ViewThatFits could fall back to the greedy
+        // ScrollView and stretch to maxHeight, leaving the rows floating mid-panel.
+        ScrollView {
+            rows.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
         }
-        .frame(maxHeight: maxHeight)
+        .scrollIndicators(.never)
+        .scrollDisabled(contentHeight <= maxHeight)
+        .frame(height: min(max(contentHeight, 1), maxHeight), alignment: .top)
         // Frosted glass, the same width as the search field above it.
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .background(Color.black.opacity(0.18), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
