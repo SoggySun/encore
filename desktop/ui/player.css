@@ -1,0 +1,142 @@
+/* The look of the bar at the bottom, Now Playing and the queue panel. */
+
+/* ---- Buttons and sliders ---- */
+
+.player-button { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; flex: none; opacity: .75; transition: opacity .15s, transform .15s; }
+.player-button:hover { opacity: 1; background: var(--hover); }
+.player-button:active { transform: scale(.9); }
+.player-button.on { color: var(--accent); opacity: 1; }
+.player-button.play { width: 38px; height: 38px; background: #fff; color: #111; opacity: 1; }
+.player-button.play:hover { transform: scale(1.06); }
+.player-button.play:active { transform: scale(.94); }
+
+.player-link:hover { text-decoration: underline; }
+
+/* A song without a picture shows the plain box, not the browser's outline. */
+:is(.bar-cover, .np-back, .np-cover, .queue-song) img:not([src]) { visibility: hidden; }
+
+/* --filled is set by fillSlider() in player.js. The slider is taller than it looks, so it's easy to grab. */
+.slider { --filled: 0%; appearance: none; -webkit-appearance: none; min-width: 0; width: 100%; height: 20px; margin: 0; background: none; cursor: pointer; border-radius: 6px; }
+.slider::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, rgba(255, 255, 255, .85) var(--filled), rgba(255, 255, 255, .18) var(--filled)); }
+.slider::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .4); opacity: 0; transition: opacity .15s; }
+.slider:hover::-webkit-slider-thumb, .slider:active::-webkit-slider-thumb, .slider:focus-visible::-webkit-slider-thumb { opacity: 1; }
+
+/* ---- The bar ---- */
+
+#player-bar { position: relative; z-index: 30; display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 460px) minmax(0, 1fr); align-items: center; gap: 24px; padding: 0 18px; background: #19171b; border-top: 1px solid var(--panel); transition: background-color .2s; }
+/* Over Now Playing the bar is see-through, so the colours of the cover continue below it. */
+body:has(#now-playing:not([hidden], .closing)) #player-bar { background: rgba(20, 18, 22, .45); }
+
+.bar-song { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.bar-cover { width: 56px; height: 56px; flex: none; border-radius: 8px; overflow: hidden; background: var(--hover); }
+.bar-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.bar-names { min-width: 0; }
+.bar-title, .bar-artist { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar-title { font-weight: 600; }
+.bar-artist { font-size: 12px; color: var(--dim); }
+.bar-buttons { display: flex; align-items: center; justify-content: center; gap: 16px; }
+.bar-seek { display: flex; align-items: center; gap: 10px; }
+.bar-time { flex: none; min-width: 34px; font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.bar-time:first-child { text-align: right; }
+.bar-tools { display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; }
+.bar-volume { max-width: 130px; margin-right: 10px; }
+
+/* Nothing to play yet. */
+#player-bar.empty :is(.bar-song .player-button, .bar-seek) { visibility: hidden; }
+#player-bar.empty .bar-title { color: var(--dim); }
+#player-bar.empty :is(.bar-cover, .bar-buttons) { opacity: .4; pointer-events: none; }
+
+@media (max-width: 860px) {
+  #player-bar { gap: 14px; grid-template-columns: minmax(0, 1fr) minmax(200px, 1.1fr) auto; }
+  .bar-buttons { gap: 8px; }
+  .bar-volume { display: none; }
+}
+
+/* ---- Now Playing ---- */
+
+#now-playing { position: fixed; inset: 0; z-index: 20; overflow: hidden; background: #1b191d; animation: np-open .28s cubic-bezier(.2, .8, .2, 1); }
+#now-playing.closing { animation: np-close .22s ease-in forwards; }
+@keyframes np-open { from { opacity: 0; transform: translateY(40px); } }
+@keyframes np-close { to { opacity: 0; transform: translateY(40px); } }
+
+/* One small copy of the cover, blurred once. It never moves, so it costs nothing. */
+.np-back { position: absolute; inset: -80px; }
+.np-back img { width: 100%; height: 100%; object-fit: cover; filter: blur(60px) saturate(1.3); }
+.np-back::after { content: ""; position: absolute; inset: 0; background: rgba(0, 0, 0, .42); }
+
+.np-down { position: absolute; z-index: 1; top: 16px; left: 18px; background: rgba(0, 0, 0, .28); }
+.np-content { position: absolute; inset: 0 0 var(--bar-height); display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 6vw; padding: 0 6vw; }
+.np-song { align-self: center; justify-self: end; width: min(100%, 100vh - var(--bar-height) - 210px); min-width: 160px; }
+.np-cover { aspect-ratio: 1; margin-bottom: 20px; border-radius: 14px; overflow: hidden; background: var(--hover); box-shadow: 0 20px 60px rgba(0, 0, 0, .45); }
+.np-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.np-title { font-size: 24px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.np-artist { margin-top: 4px; font-size: 17px; color: rgba(255, 255, 255, .8); }
+.np-album { margin-top: 2px; color: var(--dim); }
+
+/* ---- Lyrics ---- */
+
+/* The lines fade out at the top and the bottom. */
+.np-lyrics { position: relative; min-height: 0; overflow: hidden auto; padding: 22vh 12px 50vh; outline: none; scrollbar-width: none; -webkit-mask-image: linear-gradient(transparent, #000 12%, #000 82%, transparent); mask-image: linear-gradient(transparent, #000 12%, #000 82%, transparent); }
+.np-lyrics::-webkit-scrollbar { display: none; }
+.np-lyrics.loading::before { content: ""; position: absolute; left: 12px; top: 45%; width: 26px; height: 26px; border: 3px solid var(--faint); border-top-color: #fff; border-radius: 50%; animation: np-turn .8s linear infinite; }
+@keyframes np-turn { to { transform: rotate(1turn); } }
+
+.np-line { display: block; width: 100%; margin-bottom: 1.1em; font-size: clamp(22px, 2.5vw, 34px); font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; white-space: pre-wrap; opacity: .38; transform: scale(.96); transform-origin: 0 50%; transition: opacity .4s, transform .3s; }
+.np-line:hover { opacity: .7; }
+.np-line.active { opacity: 1; transform: none; }
+/* --sung goes from 0 to 1 while the word is sung (see fillWords in now-playing.js). */
+.np-line.active .np-word { --sung: 0; color: transparent; background: linear-gradient(to right, #fff calc(var(--sung) * 112% - 12%), rgba(255, 255, 255, .38) calc(var(--sung) * 112%)); -webkit-background-clip: text; background-clip: text; }
+
+.np-break { display: flex; gap: 10px; padding: 8px 0; }
+.np-break:not(.active) { opacity: 0; }
+.np-dot { width: 13px; height: 13px; border-radius: 50%; background: #fff; }
+
+.np-plain { font-size: 21px; font-weight: 600; line-height: 1.55; white-space: pre-wrap; color: rgba(255, 255, 255, .86); user-select: text; -webkit-user-select: text; }
+.np-source { margin-top: 30px; font-size: 11px; color: var(--faint); }
+.np-message { padding-top: 20vh; font-size: 20px; font-weight: 600; color: var(--dim); }
+
+/* A narrow window has room for the lyrics or a large cover, not for both. */
+@media (max-width: 760px) {
+  .np-content { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); gap: 16px; padding: 64px 24px 0; }
+  .np-song { justify-self: stretch; width: auto; display: grid; grid-template-columns: 72px minmax(0, 1fr); column-gap: 14px; align-content: center; }
+  .np-cover { grid-row: span 3; margin: 0; border-radius: 8px; }
+  .np-title { font-size: 18px; -webkit-line-clamp: 1; }
+  .np-artist { font-size: 14px; }
+  .np-lyrics { padding-top: 8vh; }
+}
+
+/* ---- The queue panel ---- */
+
+#queue-panel { position: fixed; z-index: 25; top: 12px; right: 12px; bottom: calc(var(--bar-height) + 12px); width: min(360px, 100vw - 24px); display: flex; flex-direction: column; border-radius: 16px; border: 1px solid var(--hover); background: #1f1c22; box-shadow: 0 16px 50px rgba(0, 0, 0, .5); overflow: hidden; animation: queue-open .22s cubic-bezier(.2, .8, .2, 1); }
+#queue-panel.closing { animation: queue-close .22s ease-in forwards; }
+@keyframes queue-open { from { opacity: 0; transform: translateX(30px); } }
+@keyframes queue-close { to { opacity: 0; transform: translateX(30px); } }
+
+.queue-top { display: flex; align-items: center; gap: 6px; padding: 12px 10px 8px 18px; }
+.queue-top h2 { margin-right: auto; font-size: 16px; }
+.queue-clear { padding: 5px 10px; border-radius: 7px; color: var(--dim); font-weight: 500; }
+.queue-clear:hover:enabled { color: var(--text); background: var(--hover); }
+.queue-clear:disabled { opacity: .4; }
+
+.queue-list { flex: 1; margin: 0; padding: 0 8px 8px; list-style: none; overflow: hidden auto; }
+/* Rows outside the panel cost nothing, so long queues stay smooth. */
+.queue-row { position: relative; display: flex; align-items: center; height: 54px; padding-right: 6px; border-radius: 8px; content-visibility: auto; contain-intrinsic-size: auto 54px; }
+.queue-row:hover { background: var(--hover); }
+.queue-row.current { background: var(--panel); }
+.queue-row.current .queue-title { color: var(--accent); }
+.queue-song { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 12px; padding: 0 8px; border-radius: 8px; }
+.queue-song:focus-visible { outline-offset: -2px; }
+.queue-song img { width: 40px; height: 40px; flex: none; border-radius: 6px; object-fit: cover; background: var(--hover); }
+.queue-names { min-width: 0; }
+.queue-title, .queue-artist { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.queue-title { font-weight: 500; }
+.queue-artist { font-size: 12px; color: var(--dim); }
+.queue-remove { width: 28px; height: 28px; opacity: 0; }
+.queue-remove .icon { width: 14px; height: 14px; }
+.queue-row:hover .queue-remove, .queue-remove:focus-visible { opacity: .75; }
+.queue-row.current .queue-remove { display: none; }
+.queue-empty { padding: 20px 10px; color: var(--dim); }
+
+.queue-list.dragging { cursor: grabbing; }
+.queue-list.dragging .queue-row:not(.dragged) { transition: transform .15s; }
+.queue-row.dragged { z-index: 1; background: #38343d; box-shadow: 0 6px 20px rgba(0, 0, 0, .4); }

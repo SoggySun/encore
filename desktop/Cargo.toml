@@ -1,0 +1,22 @@
+[package]
+name = "encore"
+version = "0.1.0"
+edition = "2021"
+description = "Encore for Windows and Linux: a YouTube Music player"
+license = "MIT"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }                                              # window and system web view
+serde = { version = "1", features = ["derive"] }         # Rust structs to JSON for the interface
+serde_json = "1"
+reqwest = { version = "0.12", features = ["json"] }      # web requests
+sha1 = "0.10"                                            # signs requests to YouTube Music
+roxmltree = "0.20"                                       # reads word-by-word lyrics (TTML)
+tokio = { version = "1", features = ["time"] }
+
+[profile.release]
+lto = true
+strip = true

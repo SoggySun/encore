@@ -97,6 +97,8 @@ cd encore
 
 To change something yourself, start with [docs/CHANGING-THINGS.md](docs/CHANGING-THINGS.md), which says which file to open for what. More detail is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
+An early version for Windows and Linux, written in Rust, is in [desktop/](desktop/README.md).
+
 ## Privacy
 
 - You sign in on Google's page. Encore never sees your password.

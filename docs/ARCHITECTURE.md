@@ -100,12 +100,6 @@ Other parts:
 - **Sidebar animation benchmark:** with `perfLog` on, posting the distributed notification `local.ytmusicmac.perf.toggleSidebar` toggles the sidebar and logs the frames of that animation.
 - **Launch at an exact window size:** `open build/Encore.app --args -debugWindowSize 1400x900`
 
-## Porting to Windows and Linux
+## Windows and Linux
 
-The UI (SwiftUI and AppKit) and playback (WebKit) are Apple-only, so a Windows/Linux version needs a separate front end. The portable parts are:
-
-- the InnerTube requests and parser logic
-- lyrics fetching and timing
-- the injected player script, which runs in any embedded Chromium or WebKit view
-
-A cross-platform shell such as Tauri (Rust plus a system web view) could reuse the player-script approach directly.
+SwiftUI, AppKit and WebKit are Apple-only, so Windows and Linux have an app of their own in [`desktop/`](../desktop/README.md), written in Rust with Tauri. It is an early version. It works the same way: a hidden YouTube Music page plays the sound, using the same player script, and the requests, parser and lyrics are ports of the Swift files in `Core/`. A fix to one of those usually belongs in both apps.
