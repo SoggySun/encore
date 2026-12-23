@@ -32,11 +32,14 @@ final class MotionArt: ObservableObject {
         let id = track.videoId
         inFlight = id
         lookup = Task {
-            let url = await search(title: track.title, artist: track.artistLine, album: track.album?.name, key: key)
-            guard !Task.isCancelled else { return }
-            cache[id] = url
-            current = url
-            inFlight = nil
+            // A failed request isn't "no clip": it's not remembered, so the song is tried again.
+            do {
+                let url = try await search(title: track.title, artist: track.artistLine, album: track.album?.name, key: key)
+                guard !Task.isCancelled else { return }
+                cache[id] = url
+                current = url
+            } catch {}
+            if !Task.isCancelled { inFlight = nil }
         }
     }
     private var inFlight: String?
@@ -53,13 +56,13 @@ final class MotionArt: ObservableObject {
     private static let amp = "https://amp-api.music.apple.com/v1/catalog/us"
     private static let minScore = 12
 
-    private func search(title rawTitle: String, artist: String, album: String?, key: MusicKitKey) async -> URL? {
+    private func search(title rawTitle: String, artist: String, album: String?, key: MusicKitKey) async throws -> URL? {
         let title = rawTitle.cleanedForCanvas
         var term = title.localizedCaseInsensitiveContains(artist) ? "" : artist + " "
         term += title
         if let album, !album.isEmpty, !title.localizedCaseInsensitiveContains(album) { term += " " + album }
 
-        guard let body = await get("\(Self.amp)/search", ["term": term, "types": "songs", "limit": "10",
+        guard let body = try await get("\(Self.amp)/search", ["term": term, "types": "songs", "limit": "10",
                                                           "extend": "editorialVideo", "include": "albums"], key: key),
               let songs = ((body["results"] as? [String: Any])?["songs"] as? [String: Any])?["data"] as? [[String: Any]]
         else { return nil }
@@ -70,7 +73,7 @@ final class MotionArt: ObservableObject {
             let attrs = song["attributes"] as? [String: Any] ?? [:]
             if let video = attrs["editorialVideo"] as? [String: Any], let url = Self.motionURL(video) { return url }
             guard let albumId = Self.albumId(song),
-                  let body = await get("\(Self.amp)/albums/\(albumId)", ["extend": "editorialVideo"], key: key),
+                  let body = try await get("\(Self.amp)/albums/\(albumId)", ["extend": "editorialVideo"], key: key),
                   let record = (body["data"] as? [[String: Any]])?.first,
                   let a = record["attributes"] as? [String: Any],
                   !Self.isCompilation(a["name"] as? String ?? ""),
@@ -82,15 +85,17 @@ final class MotionArt: ObservableObject {
         return nil
     }
 
-    private func get(_ url: String, _ query: [String: String], key: MusicKitKey) async -> [String: Any]? {
+    private func get(_ url: String, _ query: [String: String], key: MusicKitKey) async throws -> [String: Any]? {
         guard var c = URLComponents(string: url) else { return nil }
         c.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) }
         guard let u = c.url, let jwt = developerToken(key) else { return nil }
         var req = URLRequest(url: u, timeoutInterval: 8)
         req.setValue("Bearer \(jwt)", forHTTPHeaderField: "Authorization")
-        guard let (data, resp) = try? await URLSession.shared.data(for: req) else { return nil }
-        if (resp as? HTTPURLResponse)?.statusCode == 401 { token = nil }
-        guard (resp as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        if code == 401 { token = nil }
+        if code == 404 { return nil }   // Apple doesn't have it
+        guard code == 200 else { throw APIError.http(code, "") }
         return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
     }
 

@@ -1,5 +1,7 @@
 # Architecture
 
+New to the code? Start with [Changing things](CHANGING-THINGS.md), which says which file to open for what.
+
 Encore is a Swift Package (`Package.swift`) with one executable target. `build.sh` wraps the binary into a sandboxed `.app`, using `Resources/Info.plist` and `Resources/Encore.entitlements`.
 
 ```
@@ -9,7 +11,7 @@ Sources/Encore/
   UI/     SwiftUI views and styles
 ```
 
-## Playback (`Core/WebBridge.swift`, `Core/Player.swift`)
+## Playback (`Core/WebBridge.swift`, `Core/PlayerScript.swift`, `Core/Player.swift`)
 
 A hidden `WKWebView` loads music.youtube.com with your session. An injected script (`window.__ytmac`) exposes:
 
@@ -54,13 +56,22 @@ Timing defaults follow Better Lyrics:
 
 | File | Contents |
 | --- | --- |
-| `ContentView.swift` | Window layout: animated background, resizable sidebar, detail pane, queue, floating top bar and player bar, search panel, Now Playing overlay |
-| `Theme.swift` | Glass panels (Liquid Glass on macOS 26, frosted or solid otherwise), button styles, the ambient artwork background, window chrome (traffic-light placement) |
-| `Pages.swift` | Home, Explore and browse shelves; collection (album/playlist) pages built on a native `List` for fast scrolling; artist, library and search pages |
+| `ContentView.swift` | Window layout: animated background, sidebar, detail pane, queue, floating top bar and player bar, search panel, Now Playing overlay |
+| `Sidebar.swift` | The resizable sidebar and its Customise sheet |
+| `Theme.swift` | Glass panels (Liquid Glass on macOS 26, frosted or solid otherwise), button styles, the shared animation timings (`Motion`) |
+| `AmbientBackground.swift` | The moving background made from the song's cover (Core Animation) |
+| `WindowChrome.swift` | Traffic-light placement, the area the window is dragged by |
+| `Pages.swift` | Home, Explore and browse shelves |
+| `CollectionPage.swift` | Albums and playlists, on a native `List` for fast scrolling |
+| `ArtistPage.swift`, `LibraryPage.swift`, `SearchPage.swift` | The artist, library and search results pages |
+| `PageControls.swift` | Controls the pages share: filter field, chips |
 | `Feed.swift` | The endless Home/Explore feed: a SwiftUI scroll view whose rows are prepared ahead while you're not scrolling, released far from view (keeping their exact height), and paused during width animations |
-| `Components.swift` | Cards (fixed size, so carousels never measure them), shelf carousels, track rows, left-packed grids |
+| `Components.swift` | Cards (fixed size, so carousels never measure them), the right-click menu, loading and error views |
+| `TrackRow.swift`, `Shelf.swift` | One song in a list; carousels and left-packed grids |
 | `PlayerBar.swift` | Player bar, transport, scrubber, volume, crossfade |
-| `NowPlayingView.swift` | Now Playing (Lyrics and Artwork views), the lyrics pane, the breathing cover (Core Animation), video host |
+| `NowPlayingView.swift` | Now Playing (Lyrics and Artwork views), video host, Up Next |
+| `LyricsView.swift` | The lyrics pane: which lines show, scrolling, blur |
+| `TiltingCover.swift`, `CoverMotion.swift` | The big cover: tilt and breathing; animated covers (all Core Animation) |
 | `LockScreenArt.swift` | The lock screen player: a non-activating panel placed above the lock screen through a private window-server space (SkyLight, looked up at run time), shown only while the screen is locked and music plays. An iPhone-style card (cover, title, progress, controls, AirPlay output picker) on tinted Liquid Glass; clicking the cover fills the screen with the art (sharp, fitted, over a blurred copy) |
 | `Uploads.swift` | Library › Uploads: uploaded songs, albums, artists (with "more" pages) and uploading files (the same two-step upload music.youtube.com uses) |
 | `UserExtensionsView.swift` | Settings for the user's own JavaScript extensions |
@@ -71,7 +82,8 @@ Other parts:
 - `Core/WidgetFeed.swift` writes what's playing to `~/Library/Application Support/Encore Widget/` for the WidgetKit extension in `Sources/EncoreWidgets` (bundled in `Contents/PlugIns`), and acts on its buttons.
 - `Core/UserExtensions.swift` runs the user's extensions in JavaScriptCore with a small `encore` API.
 | `QueueAndMini.swift` | Queue inspector, mini player, menu bar player |
-| `SignInAndSettings.swift` | Sign-in web view and all settings pages |
+| `SignIn.swift` | The welcome screen and the sign-in web view |
+| `SettingsView.swift`, `SettingsParts.swift` | The settings pages, and the rows and cards they're built from |
 | `About.swift` | The About window |
 
 ## Preferences and stores

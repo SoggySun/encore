@@ -147,8 +147,8 @@ var trashed: NSURL?
 do {
     try FileManager.default.trashItem(at: target, resultingItemURL: &trashed)
 } catch {
-    // No Trash on this volume: remove it instead.
-    do { try FileManager.default.removeItem(at: target) } catch { fail("couldn't remove the old version: \(error)", reopen: reopenOnFail) }
+    // Never delete it instead: if the next step failed, there'd be no app left.
+    fail("couldn't move the old version to the Trash: \(error)", reopen: reopenOnFail)
 }
 do {
     try FileManager.default.moveItem(at: newApp, to: target)

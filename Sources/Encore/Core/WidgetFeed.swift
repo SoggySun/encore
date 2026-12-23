@@ -66,21 +66,41 @@ final class WidgetFeed {
         let snap = Snapshot(title: t.title, artist: t.artistLine, album: t.album?.name, isPlaying: player.isPlaying,
                             position: time, duration: duration > 0 ? duration : Double(t.duration ?? 0),
                             updated: Date(), upNext: Array(upNext))
-        let enc = JSONEncoder(); enc.dateEncodingStrategy = .secondsSince1970
-        if let d = try? enc.encode(snap) { try? d.write(to: Self.folder.appendingPathComponent("now.json"), options: .atomic) }
+        write(snap)
 
         let art = t.largeArtwork
         if art != lastArt, let art {
             lastArt = art
             Task {
-                guard let img = await ImageLoader.shared.cgImage(for: art, maxPixel: 600) else { return }
-                Self.writeJPEG(img, "cover.jpg")
-                if let soft = Self.backdrop(img) { Self.writeJPEG(soft, "backdrop.jpg") }
+                let img = await ImageLoader.shared.cgImage(for: art, maxPixel: 600)
+                guard art == lastArt else { return }   // already on another song
+                if let img {
+                    Self.writeJPEG(img, "cover.jpg")
+                    if let soft = Self.backdrop(img) { Self.writeJPEG(soft, "backdrop.jpg") }
+                } else { lastArt = nil }               // try the cover again next time
                 WidgetCenter.shared.reloadAllTimelines()
             }
         } else {
             WidgetCenter.shared.reloadAllTimelines()
         }
+    }
+
+    private var lastSnapshot: Snapshot?
+
+    private func write(_ snap: Snapshot) {
+        lastSnapshot = snap
+        let enc = JSONEncoder(); enc.dateEncodingStrategy = .secondsSince1970
+        if let d = try? enc.encode(snap) { try? d.write(to: Self.folder.appendingPathComponent("now.json"), options: .atomic) }
+    }
+
+    /// Shows the song as paused, so the widgets don't keep counting after the app closes.
+    func appWillQuit() {
+        guard var snap = lastSnapshot, snap.isPlaying else { return }
+        snap.isPlaying = false
+        snap.position = PlayerController.shared.clock.now()
+        snap.updated = Date()
+        write(snap)
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     private static func writeJPEG(_ img: CGImage, _ name: String) {

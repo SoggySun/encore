@@ -53,7 +53,9 @@ final class BetterLyricsExtension: NSObject {
         if let c = cache[videoId] { return c }
         guard await start() else { return nil }
         let result: Lyrics? = await withCheckedContinuation { cont in
-            queue.append((videoId, cont))
+            // Songs skipped before their turn: nobody is waiting for those lyrics any more.
+            for (_, skipped) in queue { skipped.resume(returning: nil) }
+            queue = [(videoId, cont)]
             pump()
         }
         if let result { cache[videoId] = result }

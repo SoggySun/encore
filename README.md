@@ -95,7 +95,7 @@ cd encore
 - **Playback:** a hidden `WKWebView` runs YouTube's own player. Stream deciphering, Premium quality and DRM stay in Google's code.
 - **Updates:** each release zip is signed with Ed25519, and a small helper checks the signature before swapping the app.
 
-More detail is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+To change something yourself, start with [docs/CHANGING-THINGS.md](docs/CHANGING-THINGS.md), which says which file to open for what. More detail is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Privacy
 

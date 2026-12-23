@@ -22,7 +22,8 @@ final class AppModel: ObservableObject {
     static let shared = AppModel()
 
     @Published var selection: SidebarItem = .home {
-        didSet { if oldValue != selection { path = []; forward = [] } }
+        // Also when it's the same entry: clicking it again goes back to its first page.
+        didSet { if !path.isEmpty { path = [] }; if !forward.isEmpty { forward = [] } }
     }
     @Published var path: [Route] = []
     @Published var forward: [Route] = []
@@ -109,7 +110,12 @@ final class AppModel: ObservableObject {
 
     /// Bumped by the Refresh button; pages reload when it changes.
     @Published var refreshToken = 0
-    func refresh() { refreshToken += 1; refreshPlaylists() }
+    /// The same for the page opened on top (an album, an artist).
+    @Published var openedPageToken = 0
+    func refresh() {
+        if path.isEmpty { refreshToken += 1 } else { openedPageToken += 1 }
+        refreshPlaylists()
+    }
     func goHome() { showNowPlaying = false; selection = .home; path = []; forward = [] }
 
     var canGoBack: Bool { !path.isEmpty }
@@ -134,14 +140,16 @@ final class AppModel: ObservableObject {
 
     /// Undo for the toast showing now, if it has one.
     private(set) var toastUndo: (() -> Void)?
+    private var toastTimer: Task<Void, Never>?
 
     func flash(_ message: String, undo: (() -> Void)? = nil) {
         toastUndo = undo
         toast = message
-        Task {
+        toastTimer?.cancel()   // an earlier message's timer must not hide this one
+        toastTimer = Task {
             // Longer when there's an Undo button to reach.
             try? await Task.sleep(nanoseconds: undo == nil ? 2_200_000_000 : 5_000_000_000)
-            if toast == message { toast = nil; toastUndo = nil }
+            if !Task.isCancelled { toast = nil; toastUndo = nil }
         }
     }
 

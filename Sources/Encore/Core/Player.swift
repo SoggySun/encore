@@ -129,7 +129,7 @@ final class PlayerController: ObservableObject {
 
     /// Repeat one loops inside the page (gapless).
     private func applyLoopMode(standbyReady: Bool? = nil) {
-        bridge.setLoop(repeatMode == .one)
+        bridge.setLoop(repeatMode == .one && !sleepAtEndOfTrack)
     }
     /// This ending was left gapless (Smart, same album): the next song starts at full volume.
     private var gaplessEnding = false
@@ -146,11 +146,14 @@ final class PlayerController: ObservableObject {
     @Published var playbackRate: Double = 1 { didSet { bridge.setRate(playbackRate) } }
     @Published private(set) var history: [Track] = []
     @Published private(set) var lyricsBrowseId: String?
-    @Published private(set) var lastError: String?
+    /// What went wrong last; shown to the user as a short message.
+    @Published private(set) var lastError: String? {
+        didSet { if let lastError { AppModel.shared.flash(lastError) } }
+    }
 
     // Sleep timer
     @Published private(set) var sleepAt: Date?
-    @Published var sleepAtEndOfTrack = false
+    @Published var sleepAtEndOfTrack = false { didSet { applyLoopMode() } }
     private var sleepTimer: Timer?
 
     private var radioContinuation: String?
@@ -163,6 +166,21 @@ final class PlayerController: ObservableObject {
     private var bag = Set<AnyCancellable>()
     private var fetchingMore = false
     private var pendingFadeIn = false
+    /// Goes up each time something new is chosen to play. Network replies compare it with
+    /// the number they started with, so a slow reply can't change a newer queue.
+    private var queueNumber = 0
+    /// The same idea for loading one song.
+    private var loadNumber = 0
+    /// False if you pressed Pause while the song was still loading.
+    private var playWhenLoaded = false
+    /// Songs in a row that wouldn't play (stops skipping through the whole queue).
+    private var failuresInARow = 0
+
+    /// Whether the player page holds the current song (or its video / audio twin).
+    private func isCurrentSong(_ videoId: String?) -> Bool {
+        guard let videoId, let current else { return false }
+        return videoId == current.videoId || videoId == current.counterpartVideoId
+    }
 
     var current: Track? { index.flatMap { queue.indices.contains($0) ? queue[$0] : nil } }
     var upNext: ArraySlice<Track> {
@@ -202,8 +220,9 @@ final class PlayerController: ObservableObject {
     private func apply(_ s: WebBridge.PlayerSnapshot) {
         guard s.ready else { return }
         // Ignore stale snapshots from a previous track right after a load.
-        let fresh = s.videoId == current?.videoId || s.videoId == current?.counterpartVideoId
+        let fresh = isCurrentSong(s.videoId)
         let playing = s.state == 1
+        if fresh, playing { failuresInARow = 0 }
         if fresh {
             if s.duration > 0, abs(clock.duration - s.duration) > 0.5 { clock.duration = s.duration }
             clock.sync(time: s.time, playing: playing, rate: s.rate, at: s.measuredAt)
@@ -238,7 +257,7 @@ final class PlayerController: ObservableObject {
         }
         switch type {
         case "ended":
-            guard vid == nil || vid == current?.videoId || vid == current?.counterpartVideoId else { return }
+            guard vid == nil || isCurrentSong(vid) else { return }
             trackEnded()
         case "videochange":
             // YouTube's own autoplay jumped to something we didn't ask for: put ours back.
@@ -247,21 +266,42 @@ final class PlayerController: ObservableObject {
             reassertCount += 1
             loadCurrent(autoplay: true)
         case "error":
+            failuresInARow += 1
+            guard failuresInARow <= 3 else {
+                lastError = "Songs aren't playing right now. Check your connection and try again."
+                pause()
+                return
+            }
             lastError = "This track couldn't be played. Skipping…"
-            Task { try? await Task.sleep(nanoseconds: 1_500_000_000); self.next() }
-        case "crashed":
+            let failed = current?.uid
+            Task {
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                if current?.uid == failed { next() }   // unless you already moved on
+            }
+        case "reloading":
+            // The page is starting over: load the song again, from the same place.
+            let wasPlaying = isPlaying
+            let justLoaded = Date().timeIntervalSince(lastLoadAt) < 30   // don't loop on a song that crashes the page
+            stopCrossfade()
+            loadNumber += 1
             needsLoad = true
-            resumeTime = clock.time
+            resumeTime = clock.now()
+            isPlaying = false; now.isPlaying = false
+            clock.sync(time: resumeTime, playing: false, rate: 1)
+            if wasPlaying, !justLoaded, info["resume"] as? Bool == true { resume() }
         default: break
         }
     }
 
     // MARK: - Starting playback
 
-    func play(tracks: [Track], startAt: Int = 0, shuffle: Bool = false, radioFrom playlistId: String? = nil) {
+    /// Starts at `startAt`; without it, at the first song (or a random one when shuffling).
+    func play(tracks: [Track], startAt: Int? = nil, shuffle: Bool = false, radioFrom playlistId: String? = nil) {
         guard !tracks.isEmpty else { return }
+        queueNumber += 1
         var list = tracks.map { var t = $0; t.uid = UUID(); return t }
-        var start = min(max(startAt, 0), list.count - 1)
+        var start = startAt ?? (shuffle ? Int.random(in: list.indices) : 0)
+        start = min(max(start, 0), list.count - 1)
         unshuffled = nil
         if shuffle {
             unshuffled = list
@@ -285,29 +325,68 @@ final class PlayerController: ObservableObject {
             Task { await extendWithRadio(videoId: t.videoId, playlistId: item.playlistId) }
             return
         }
+        queueNumber += 1
+        let request = queueNumber
         Task {
             if item.kind == .artist {
                 if let page = try? await api.artist(item.browseId ?? item.id) {
+                    guard request == queueNumber else { return }
                     if let pid = shuffle ? page.shufflePlaylistId : (page.radioPlaylistId ?? page.shufflePlaylistId) {
                         await playPlaylist(pid, shuffle: false)
                     } else if let songs = page.shelves.first(where: { $0.style == .list }) {
                         play(tracks: songs.items.compactMap(\.track), shuffle: shuffle)
                     }
+                } else if request == queueNumber {
+                    lastError = "Couldn't load \(item.title)"
                 }
                 return
             }
             if let bid = item.browseId, let page = try? await api.collection(bid), !page.tracks.isEmpty {
-                play(tracks: page.tracks.compactMap(\.track), shuffle: shuffle)
+                guard request == queueNumber else { return }
+                await play(page, shuffle: shuffle)
                 return
             }
+            guard request == queueNumber else { return }
             if let pid = item.playlistId { await playPlaylist(pid, shuffle: shuffle) }
+            else { lastError = "Couldn't load \(item.title)" }
+        }
+    }
+
+    /// Plays an album or playlist page, including the songs the page hasn't loaded yet
+    /// (YouTube sends long playlists in parts). Shuffle waits for all of them, so every
+    /// song has the same chance; Play starts at once and adds the rest as they arrive.
+    func play(_ page: CollectionPage, startAt: Int? = nil, shuffle: Bool = false) async {
+        if shuffle {
+            queueNumber += 1
+            let request = queueNumber
+            if page.continuation != nil { AppModel.shared.flash("Shuffling the whole playlist…") }
+            let all = page.tracks + (await api.remainingTracks(of: page))
+            guard request == queueNumber else { return }
+            play(tracks: all.compactMap(\.track), shuffle: true)
+        } else {
+            play(tracks: page.tracks.compactMap(\.track), startAt: startAt)
+            guard page.continuation != nil else { return }
+            let request = queueNumber
+            let rest = await api.remainingTracks(of: page).compactMap(\.track)
+            guard request == queueNumber, !rest.isEmpty else { return }
+            let new = rest.map { var t = $0; t.uid = UUID(); return t }
+            if self.shuffle {   // turned on while the rest was loading
+                unshuffled?.append(contentsOf: new)
+                queue.append(contentsOf: new.shuffled())
+            } else {
+                queue.append(contentsOf: new)
+            }
+            save()
         }
     }
 
     func playPlaylist(_ playlistId: String, shuffle: Bool = false, startVideoId: String? = nil) async {
+        queueNumber += 1
+        let request = queueNumber
         do {
             let q = try await api.watchQueue(videoId: startVideoId, playlistId: playlistId)
-            guard !q.tracks.isEmpty else { return }
+            guard request == queueNumber else { return }
+            guard !q.tracks.isEmpty else { lastError = "Couldn't load that. Try again."; return }
             play(tracks: q.tracks, shuffle: shuffle, radioFrom: q.playlistId)
             radioContinuation = q.continuation
         } catch { lastError = error.localizedDescription }
@@ -341,21 +420,36 @@ final class PlayerController: ObservableObject {
         save()
     }
 
-    func playNext(_ item: MediaItem) { Task { playNext(await tracks(for: item)) } }
-    func addToQueue(_ item: MediaItem) { Task { addToQueue(await tracks(for: item)) } }
+    func playNext(_ item: MediaItem) {
+        Task {
+            let found = await tracks(for: item)
+            guard !found.isEmpty else { lastError = "Couldn't load \(item.title)"; return }
+            playNext(found)
+            AppModel.shared.flash("Playing Next")
+        }
+    }
+    func addToQueue(_ item: MediaItem) {
+        Task {
+            let found = await tracks(for: item)
+            guard !found.isEmpty else { lastError = "Couldn't load \(item.title)"; return }
+            addToQueue(found)
+            AppModel.shared.flash("Added to Queue")
+        }
+    }
 
     private func tracks(for item: MediaItem) async -> [Track] {
         if let t = item.track { return [t] }
         if let bid = item.browseId, item.kind.isCollection, let page = try? await api.collection(bid) {
-            return page.tracks.compactMap(\.track)
+            return (page.tracks + (await api.remainingTracks(of: page))).compactMap(\.track)
         }
         if let pid = item.playlistId, let q = try? await api.watchQueue(videoId: nil, playlistId: pid) { return q.tracks }
         return []
     }
 
     private func extendWithRadio(videoId: String, playlistId: String?) async {
+        let request = queueNumber
         guard let q = try? await api.watchQueue(videoId: videoId, playlistId: playlistId ?? ("RDAMVM" + videoId)) else { return }
-        guard current?.videoId == videoId else { return }
+        guard request == queueNumber, current?.videoId == videoId else { return }
         var extra = q.tracks
         if extra.first?.videoId == videoId {
             // Adopt richer metadata (album, counterpart) for the current track.
@@ -397,7 +491,7 @@ final class PlayerController: ObservableObject {
 
     func resume() {
         guard current != nil else { return }
-        if needsLoad || bridge.snapshot.videoId != current?.videoId && bridge.snapshot.videoId != current?.counterpartVideoId {
+        if needsLoad || !isCurrentSong(bridge.snapshot.videoId) {
             loadCurrent(autoplay: true, start: resumeTime)
         } else {
             bridge.play()
@@ -409,6 +503,7 @@ final class PlayerController: ObservableObject {
 
     func pause() {
         stopCrossfade()
+        playWhenLoaded = false
         bridge.pause(); isPlaying = false; now.isPlaying = false
         expectStateUntil = Date().addingTimeInterval(1.5)
         clock.sync(time: clock.now(), playing: false, rate: 1)
@@ -427,9 +522,10 @@ final class PlayerController: ObservableObject {
             index = 0
             loadCurrent(autoplay: true)
         } else if autoplay {
+            let last = current?.uid
             Task {
                 await fetchMoreIfNeeded()
-                if let i2 = index, i2 + 1 < queue.count { next() }
+                if current?.uid == last, i + 1 < queue.count { next() }
             }
         }
     }
@@ -441,6 +537,8 @@ final class PlayerController: ObservableObject {
     }
 
     func seek(to t: Double) {
+        // Not loaded yet (just opened the app): Play will start from here.
+        if needsLoad { resumeTime = t; clock.jump(to: t); return }
         // Seeking within a song whose crossfade is still starting keeps that song.
         if crossfadeRequested { stopCrossfade() }
         clock.jump(to: t)
@@ -458,6 +556,8 @@ final class PlayerController: ObservableObject {
         index = i
         loadCurrent(autoplay: true)
     }
+
+    // MARK: - Changing the queue
 
     func remove(_ track: Track) {
         guard let i = queue.firstIndex(of: track), i != index else { return }
@@ -505,19 +605,21 @@ final class PlayerController: ObservableObject {
             queue = Array(queue[...i]) + rest
             shuffle = true
         } else {
-            if let orig = unshuffled, let cur = current, let pos = orig.firstIndex(of: cur) {
-                let played = Set(queue[...i].map(\.uid))
-                // Songs added while shuffled (Play Next, Add to Queue, more radio) aren't in
-                // the original order: keep them, after it.
-                let original = Set(orig.map(\.uid))
-                let added = queue[(i + 1)...].filter { !original.contains($0.uid) }
-                queue = Array(queue[...i]) + orig[(pos + 1)...].filter { !played.contains($0.uid) } + added
+            if let orig = unshuffled, let cur = current, orig.contains(where: { $0.uid == cur.uid }) {
+                // Back to the original order, without the songs removed meanwhile, then the
+                // songs added while shuffled (Play Next, Add to Queue, more radio).
+                let original = Set(orig.map(\.uid)), remaining = Set(queue.map(\.uid))
+                queue = orig.filter { remaining.contains($0.uid) } + queue.filter { !original.contains($0.uid) }
+                index = queue.firstIndex { $0.uid == cur.uid }
+                if let index { queue[index] = cur }   // keeps details loaded since (like its video)
             }
             unshuffled = nil
             shuffle = false
         }
         save()
     }
+
+    // MARK: - Mute and video
 
     func toggleMute() {
         muted.toggle()
@@ -529,7 +631,7 @@ final class PlayerController: ObservableObject {
         guard let cur = current, let other = cur.counterpartVideoId else { return }
         // Switch between the audio-only song and its music video at the same position.
         let wantVideo = on
-        if cur.isVideo != wantVideo, let i = index {
+        if cur.isVideo != wantVideo {
             var t = cur
             t.counterpartVideoId = cur.videoId
             t.videoId = other
@@ -538,12 +640,19 @@ final class PlayerController: ObservableObject {
             Task {
                 // Quick fade-out, switch stream, fade back in: a soft crossfade instead of a cut.
                 if wasPlaying { await bridge.fade(to: 0, ms: 160); try? await Task.sleep(nanoseconds: 170_000_000) }
+                // Another song may have been picked during the fade.
+                guard current?.uid == cur.uid, let i = index else {
+                    bridge.setVolume(muted ? 0 : volume)
+                    return
+                }
                 queue[i] = t
                 pendingFadeIn = wasPlaying
                 loadCurrent(autoplay: wasPlaying, start: resumeAt)
             }
         }
     }
+
+    // MARK: - When a song ends
 
     private func trackEnded() {
         PerfMonitor.note("trackEnded: crossfadeRequested \(crossfadeRequested), repeat \(repeatMode)")
@@ -574,8 +683,10 @@ final class PlayerController: ObservableObject {
         // own (which the app would then "correct" by restarting this one).
         bridge.pause()
         guard autoplay else { stopAtEnd(); return }
+        let last = current?.uid
         Task {
             await fetchMoreIfNeeded()
+            guard current?.uid == last else { return }   // something else was picked meanwhile
             if let i = index, i + 1 < queue.count { next() } else { stopAtEnd() }
         }
     }
@@ -589,6 +700,8 @@ final class PlayerController: ObservableObject {
         seek(to: 0)
         bridge.setVolume(muted ? 0 : volume)
     }
+
+    // MARK: - Crossfade
 
     /// Starts the fade-out near the end of a song, and fades back in when the song
     /// loops (repeat one) or you seek back out of the fade.
@@ -715,6 +828,8 @@ final class PlayerController: ObservableObject {
         endedDuringCrossfadeStart = false
     }
 
+    // MARK: - What plays next
+
     /// The song that plays after this one, if known.
     private var upcoming: Track? {
         guard let i = index else { return nil }
@@ -729,7 +844,9 @@ final class PlayerController: ObservableObject {
     }
 
     private func fetchMoreIfNeeded() async {
-        guard autoplay, !fetchingMore else { return }
+        // Repeat All goes round this queue, so nothing is added to it.
+        guard autoplay, repeatMode != .all, !fetchingMore else { return }
+        let request = queueNumber
         fetchingMore = true
         defer { fetchingMore = false }
         let existing = Set(queue.map(\.videoId))
@@ -740,13 +857,14 @@ final class PlayerController: ObservableObject {
             } else if let last = queue.last {
                 q = try await api.watchQueue(videoId: last.videoId, playlistId: "RDAMVM" + last.videoId)
             } else { return }
+            guard request == queueNumber else { return }
             radioContinuation = q.continuation
             if q.playlistId != nil { radioPlaylistId = q.playlistId }
             let fresh = q.tracks.filter { !existing.contains($0.videoId) }
             queue.append(contentsOf: fresh)
             save()
         } catch {
-            radioContinuation = nil
+            if request == queueNumber { radioContinuation = nil }
         }
     }
 
@@ -762,6 +880,9 @@ final class PlayerController: ObservableObject {
     private func loadCurrent(autoplay: Bool, start: Double = 0) {
         guard let t = current else { return }
         stopCrossfade()
+        loadNumber += 1
+        let load = loadNumber
+        playWhenLoaded = autoplay
         needsLoad = false
         resumeTime = 0
         reassertCount = 0
@@ -783,11 +904,19 @@ final class PlayerController: ObservableObject {
         let songFadeMs = fadeInNextLoad ? Int((smartFade ? min(effectiveFade, 2) : effectiveFade) * 1000) : 0
         fadeInNextLoad = false
         fadingOut = false
-        let loop = repeatMode == .one && !overlapAvailable
         Task {
-            await bridge.load(videoId: vid, start: start)
-            bridge.setLoop(loop)
-            if !autoplay { bridge.pause() }
+            let loaded = await bridge.load(videoId: vid, start: start) { [weak self] in self?.loadNumber == load }
+            guard load == loadNumber else { return }   // another song was picked meanwhile
+            guard loaded else {
+                lastError = "Can't reach YouTube Music. Check your connection, then press Play."
+                needsLoad = true
+                resumeTime = start
+                isBuffering = false; bufferingRaw = false
+                isPlaying = false; now.isPlaying = false
+                return
+            }
+            applyLoopMode()
+            if !playWhenLoaded { bridge.pause() }
             // YouTube can reset the volume per video; always restore ours (faded in
             // after a Song↔Video switch so there's no jump).
             let target = muted ? 0 : volume

@@ -324,6 +324,10 @@ struct ScrubberBar: View {
                 .animation(.spring(duration: 0.25, bounce: 0), value: dragValue != nil)
             }
             .frame(height: 22)
+            .accessibilityElement()
+            .accessibilityLabel("Position in song")
+            .accessibilityValue("\(formatTime(clock.time)) of \(formatTime(clock.duration))")
+            .accessibilityAdjustableAction { player.skip(by: $0 == .increment ? 10 : -10) }
             if showTimes { time(clock.duration).frame(width: 40, alignment: .leading) }
         }
     }
@@ -388,9 +392,28 @@ struct VolumeControl: View {
     @State private var hover = false
     @State private var dragging = false
     @State private var bubbleUntil = Date.distantPast
+    /// The level under your finger. The player hears about it a few times a second:
+    /// every view that shows the player redraws when its volume changes.
+    @State private var live: Double?
+    @State private var lastSent = Date.distantPast
+    @State private var finalSend: Task<Void, Never>?
+
+    private func adjust(to value: Double) {
+        if player.muted { player.toggleMute() }
+        let v = max(0, min(100, value))
+        live = v
+        if Date().timeIntervalSince(lastSent) > 0.12 { lastSent = Date(); player.volume = v }
+        finalSend?.cancel()
+        finalSend = Task {
+            try? await Task.sleep(nanoseconds: 130_000_000)
+            guard !Task.isCancelled else { return }
+            player.volume = v
+            live = nil
+        }
+    }
 
     var body: some View {
-        let level = player.muted ? 0 : player.volume / 100
+        let level = player.muted ? 0 : (live ?? player.volume) / 100
         let active = hover || dragging
         HStack(spacing: 8) {
             Button { player.toggleMute() } label: {
@@ -431,18 +454,20 @@ struct VolumeControl: View {
                 .gesture(DragGesture(minimumDistance: 0)
                     .onChanged { v in
                         if !dragging { withAnimation(.easeOut(duration: 0.12)) { dragging = true } }
-                        if player.muted { player.toggleMute() }
-                        player.volume = max(0, min(100, Double(v.location.x / w) * 100))
+                        adjust(to: Double(v.location.x / w) * 100)
                     }
                     .onEnded { _ in withAnimation(.easeOut(duration: 0.25)) { dragging = false } })
             }
             .frame(height: 24)
             .animation(.spring(duration: 0.25, bounce: 0), value: active)
+            .accessibilityElement()
+            .accessibilityLabel("Volume")
+            .accessibilityValue("\(Int((level * 100).rounded()))%")
+            .accessibilityAdjustableAction { adjust(to: player.volume + ($0 == .increment ? 8 : -8)) }
         }
         .onHover { hover = $0 }
         .background(ScrollWheelCatcher { dy in
-            if player.muted { player.toggleMute() }
-            player.volume = max(0, min(100, player.volume + dy))
+            adjust(to: (live ?? player.volume) + dy)
             bubbleUntil = Date().addingTimeInterval(0.9)
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { bubbleUntil = .distantPast }
         })

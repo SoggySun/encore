@@ -193,10 +193,11 @@ final class UserExtensions: ObservableObject {
         consoleObj.setObject(logFn, forKeyedSubscript: "error" as NSString)
         ctx.setObject(consoleObj, forKeyedSubscript: "console" as NSString)
 
-        let timeout: @convention(block) (JSValue, Double) -> Void = { fn, ms in
+        let timeout: @convention(block) (JSValue, Double) -> Void = { [weak ctx] fn, ms in
             DispatchQueue.main.asyncAfter(deadline: .now() + max(ms, 0) / 1000) {
                 MainActor.assumeIsolated {
-                    guard UserExtensions.shared.contexts[id] != nil else { return }   // removed or turned off
+                    // Removed, turned off, or edited (which starts it afresh).
+                    guard let ctx, UserExtensions.shared.contexts[id] === ctx else { return }
                     fn.call(withArguments: [])
                 }
             }

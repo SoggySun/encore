@@ -100,26 +100,8 @@ final class Prefs: ObservableObject {
     // Extensions
     @Published var sponsorBlock: Bool { didSet { d.set(sponsorBlock, forKey: "sponsorBlock") } }
     @Published var sponsorCategories: [String] { didSet { d.set(sponsorCategories, forKey: "sponsorCategories") } }
-    @Published var eqEnabled: Bool { didSet { d.set(eqEnabled, forKey: "eqEnabled") } }
-    @Published var eqPreset: String { didSet { d.set(eqPreset, forKey: "eqPreset") } }
-    @Published var eqGains: [Double] { didSet { d.set(eqGains, forKey: "eqGains") } }
     @Published var autoSkipDisliked: Bool { didSet { d.set(autoSkipDisliked, forKey: "autoSkipDisliked") } }
 
-    static let eqBands: [Double] = [60, 150, 400, 1000, 2400, 6000, 12000, 16000]
-    static let eqPresets: [(String, [Double])] = [
-        ("Flat", [0, 0, 0, 0, 0, 0, 0, 0]),
-        ("Bass Boost", [6, 4.5, 2, 0, 0, 0, 0, 0]),
-        ("Bass Reducer", [-6, -4, -2, 0, 0, 0, 0, 0]),
-        ("Vocal", [-2, -1, 1, 3.5, 4, 2, 0, -1]),
-        ("Treble Boost", [0, 0, 0, 0, 1.5, 3.5, 5, 6]),
-        ("Loudness", [5, 3, 0, -1, 0, 2, 4, 5]),
-        ("Electronic", [4.5, 3.5, 0.5, -1, 1.5, 2.5, 3.5, 4]),
-        ("Hip-Hop", [5, 4, 1, 2, -1, 0.5, 1.5, 2.5]),
-        ("Rock", [4.5, 3, -1, -1.5, 0.5, 2.5, 4, 4.5]),
-        ("Acoustic", [3.5, 2.5, 1.5, 0.5, 1.5, 2.5, 3, 2]),
-        ("Classical", [3.5, 2.5, 0, 0, 0, 0, -1.5, -2.5]),
-        ("Late Night", [2, 1.5, 1, 0.5, 0, -1, -2.5, -4]),
-    ]
     static let sponsorCategoryNames: [(String, String)] = [
         ("music_offtopic", "Non-music sections of music videos"),
         ("sponsor", "Sponsor segments"),
@@ -191,9 +173,6 @@ final class Prefs: ObservableObject {
         lyricsBetterLyricsExtension = b("lyricsBetterLyricsExtension", true)
         sponsorBlock = b("sponsorBlock", true)
         sponsorCategories = d.stringArray(forKey: "sponsorCategories") ?? ["music_offtopic", "sponsor", "selfpromo", "interaction"]
-        eqEnabled = b("eqEnabled", false)
-        eqPreset = d.string(forKey: "eqPreset") ?? "Flat"
-        eqGains = (d.array(forKey: "eqGains") as? [Double]) ?? Array(repeating: 0, count: 8)
         autoSkipDisliked = b("autoSkipDisliked", true)
         sidebarWidth = n("sidebarWidth", 236)
         sidebarHeight = n("sidebarHeight", 1)

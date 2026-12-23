@@ -8,6 +8,7 @@ import QuartzCore
 @MainActor
 final class PerfMonitor: NSObject {
     static let shared = PerfMonitor()
+    static let enabled = UserDefaults.standard.bool(forKey: "perfLog")
     private var link: CADisplayLink?
     private var last: CFTimeInterval = 0
     private var frames = 0, hitches = 0
@@ -21,7 +22,7 @@ final class PerfMonitor: NSObject {
     private var animWorst: CFTimeInterval = 0
 
     func start(in view: NSView) {
-        guard UserDefaults.standard.bool(forKey: "perfLog"), link == nil else { return }
+        guard Self.enabled, link == nil else { return }
         let l = view.displayLink(target: self, selector: #selector(tick(_:)))
         l.add(to: .main, forMode: .common)
         link = l
@@ -66,7 +67,7 @@ final class PerfMonitor: NSObject {
         testStart = CACurrentMediaTime()
         frames = 0; hitches = 0; worst = 0; windowStart = Date()
         ScrollActivity.setTestScrolling(true)
-        log("scroll test: start")
+        log("scroll test: start, page \(Int(s.documentView?.frame.height ?? 0)) pt tall")
     }
 
     private func stepScrollTest(_ now: CFTimeInterval) {

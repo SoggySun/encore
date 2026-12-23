@@ -20,7 +20,12 @@ let package = Package(
             name: "EncoreWidgets",
             path: "Sources/EncoreWidgets",
             swiftSettings: [.unsafeFlags(["-application-extension"])],
-            linkerSettings: [.unsafeFlags(["-Xlinker", "-application_extension"])]
+            linkerSettings: [.unsafeFlags([
+                "-Xlinker", "-application_extension",
+                // Extensions start in Apple's own entry point; with Swift's usual main
+                // the widgets crash as soon as macOS opens them.
+                "-Xlinker", "-e", "-Xlinker", "_NSExtensionMain",
+            ])]
         )
     ]
 )

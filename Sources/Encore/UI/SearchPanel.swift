@@ -77,6 +77,7 @@ final class SearchController: ObservableObject {
     func submit(_ text: String) {
         let q = text.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty else { return }
+        if openYouTubeLink(q) { return }
         model.searchText = q
         model.submittedSearch = q
         model.showNowPlaying = false
@@ -84,6 +85,33 @@ final class SearchController: ObservableObject {
         remember(q)
         visible = false
         highlighted = nil
+    }
+
+    /// A pasted YouTube or YouTube Music link opens what it points to. False if `text` isn't one.
+    private func openYouTubeLink(_ text: String) -> Bool {
+        guard let link = URLComponents(string: text), ["http", "https"].contains(link.scheme ?? ""),
+              let host = link.host?.lowercased() else { return false }
+        let parts = link.path.split(separator: "/").map(String.init)
+        func query(_ name: String) -> String? { link.queryItems?.first { $0.name == name }?.value }
+
+        var video: String?
+        if host == "youtu.be" { video = parts.first }
+        else if host == "youtube.com" || host.hasSuffix(".youtube.com") { video = query("v") }
+        else { return false }
+
+        if let video {
+            Task { await PlayerController.shared.playPlaylist(query("list") ?? "RDAMVM" + video, startVideoId: video) }
+        } else if let list = query("list") {
+            model.push(.collection("VL" + list))
+        } else if parts.count == 2, parts[0] == "channel" {
+            model.push(.artist(parts[1]))
+        } else if parts.count == 2, parts[0] == "browse" {
+            model.push(parts[1].hasPrefix("UC") ? .artist(parts[1]) : .collection(parts[1]))
+        } else { return false }
+        model.searchText = ""
+        visible = false
+        highlighted = nil
+        return true
     }
 
     func remember(_ q: String) {
@@ -126,6 +154,7 @@ struct SearchField: View {
             } else if !model.searchText.isEmpty {
                 Button { model.searchText = ""; focused = true } label: { Image(systemName: "xmark.circle.fill") }
                     .buttonStyle(.plain).foregroundStyle(.tertiary)
+                    .accessibilityLabel("Clear search")
             } else if !active {
                 Text("⌘F").font(.system(size: 11, weight: .medium)).foregroundStyle(.tertiary)
             }

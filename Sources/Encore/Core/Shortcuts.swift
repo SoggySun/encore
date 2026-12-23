@@ -186,7 +186,7 @@ final class ShortcutStore: ObservableObject {
         case .nowPlaying: withAnimation(.spring(duration: 0.45)) { m.showNowPlaying.toggle() }
         case .queue: withAnimation(Motion.panel) { m.showQueue.toggle() }
         case .miniPlayer: NotificationCenter.default.post(name: .openMiniPlayer, object: nil)
-        case .search: m.focusSearch = true
+        case .search: m.showNowPlaying = false; m.focusSearch = true   // the field is under Now Playing
         case .toggleSidebar: withAnimation(Motion.panel) { m.sidebarVisible.toggle() }
         case .back: m.goBack()
         case .forward: m.goForward()

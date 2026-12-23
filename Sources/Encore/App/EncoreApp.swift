@@ -94,6 +94,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if mods == [.command] { NSApp.hide(nil); return nil }
             }
             let typing = MainActor.assumeIsolated { Self.isTyping(in: event.window) }
+            // ⌘ and an arrow key move the cursor while you edit text; hand them straight
+            // to the field, before the menu's Next / Previous / Volume can take them.
+            if typing, mods.contains(.command), (123...126).contains(event.keyCode),
+               let editor = event.window?.firstResponder as? NSTextView, !editor.string.isEmpty {
+                editor.keyDown(with: event)
+                return nil
+            }
             let handled = MainActor.assumeIsolated { ShortcutStore.shared.handle(event, typing: typing) }
             return handled ? nil : event
         }
@@ -182,7 +189,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        MainActor.assumeIsolated { PlayerController.shared.save() }
+        MainActor.assumeIsolated {
+            PlayerController.shared.save()
+            WidgetFeed.shared.appWillQuit()
+        }
     }
 
     /// An automatic update that was waiting installs as you quit (like other Mac apps).
@@ -350,8 +360,8 @@ struct PlayerCommands: Commands {
             Button(player.isPlaying ? "Pause" : "Play") { player.togglePlayPause() }
             Button("Next") { player.next() }.shortcut(.next)
             Button("Previous") { player.previous() }.shortcut(.previous)
-            Button("Skip Forward 10s") { player.skip(by: 10) }.shortcut(.skipForward)
-            Button("Skip Back 10s") { player.skip(by: -10) }.shortcut(.skipBack)
+            Button("Skip Forward 15s") { player.skip(by: 15) }.shortcut(.skipForward)
+            Button("Skip Back 15s") { player.skip(by: -15) }.shortcut(.skipBack)
             Divider()
             Button("Increase Volume") { player.volume = min(100, player.volume + 8) }.shortcut(.volumeUp)
             Button("Decrease Volume") { player.volume = max(0, player.volume - 8) }.shortcut(.volumeDown)
@@ -391,7 +401,7 @@ struct PlayerCommands: Commands {
             Button("Edit Sidebar…") { model.editingSidebar = true }
         }
         CommandGroup(after: .textEditing) {
-            Button("Search") { model.sidebarVisible = true; model.focusSearch = true }.shortcut(.search)
+            Button("Search") { model.showNowPlaying = false; model.focusSearch = true }.shortcut(.search)
             Button("Command Menu…") { model.showCommandMenu.toggle() }.shortcut(.commandMenu)
         }
         CommandGroup(after: .toolbar) {

@@ -156,8 +156,13 @@ final class Updater: ObservableObject {
         }
     }
 
+    private let triedKey = "automaticUpdateTried"
+
     /// Installs when music isn't playing (now, or after a minute's pause), or on quit.
     private func scheduleAutomaticInstall() {
+        // Once per version: if it can't be installed (say, the app is in a folder you
+        // can't change), trying again would quit and reopen the app over and over.
+        guard let version = latest?.version, UserDefaults.standard.string(forKey: triedKey) != version else { return }
         pendingAutomatic = true
         let player = PlayerController.shared
         if !player.isPlaying { install(relaunch: true); return }
@@ -237,6 +242,7 @@ final class Updater: ObservableObject {
                 let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
                 try FileManager.default.createDirectory(at: caches, withIntermediateDirectories: true)
                 try JSONSerialization.data(withJSONObject: request).write(to: caches.appendingPathComponent("EncoreUpdate.json"), options: .atomic)
+                if pendingAutomatic { UserDefaults.standard.set(release.version, forKey: triedKey) }
                 let config = NSWorkspace.OpenConfiguration()
                 config.activates = false
                 config.createsNewApplicationInstance = true
@@ -249,6 +255,8 @@ final class Updater: ObservableObject {
                 PlayerController.shared.save()
                 if relaunch {
                     try? await Task.sleep(nanoseconds: 700_000_000)   // let "Installing…" be seen
+                    // The installer didn't start: stay open, nothing would reopen the app.
+                    if case .failed(let why) = status { throw APIError.message(why) }
                     NSApp.terminate(nil)
                 } else { hideProgress(); endQuitWait() }
             } catch {

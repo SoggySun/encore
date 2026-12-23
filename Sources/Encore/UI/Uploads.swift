@@ -51,6 +51,7 @@ struct UploadsView: View {
             Task { await upload(await Self.fileURLs(from: providers)) }
             return true
         }
+        .onChange(of: tab) { items = nil; error = nil }   // never one tab's items under another's name
         .task(id: "\(tab.rawValue)#\(reload)") { await load() }
     }
 

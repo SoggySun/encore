@@ -35,6 +35,7 @@ final class LyricsService: ObservableObject {
     enum State { case idle, loading, loaded(Lyrics), unavailable }
     @Published private(set) var state: State = .idle
     private var loadedFor: String?
+    private var lookup: Task<Void, Never>?
     private var cache: [String: Lyrics] = [:]
 
     private var source: Prefs.LyricsSource { Prefs.shared.lyricsSource }
@@ -46,15 +47,16 @@ final class LyricsService: ObservableObject {
     }
 
     func load(for track: Track?, ytLyricsBrowseId: String?) {
-        guard let track else { state = .idle; loadedFor = nil; return }
+        guard let track else { lookup?.cancel(); state = .idle; loadedFor = nil; return }
         let key = track.videoId
         if loadedFor == key, case .loaded = state { return }
         if loadedFor == key, case .loading = state { return }
         if loadedFor == key, case .unavailable = state, ytLyricsBrowseId == nil { return }
         loadedFor = key
+        lookup?.cancel()   // the last song's (or the last source's) answer no longer counts
         if let c = cache[key] { state = .loaded(c); return }
         state = .loading
-        Task {
+        lookup = Task {
             var result: Lyrics?
             let src = source
             if src == .auto || src == .wordSynced {
@@ -62,14 +64,8 @@ final class LyricsService: ObservableObject {
             } else if src == .lineSynced {
                 result = await Self.lrclib(track)
             }
-            if result == nil, let bid = ytLyricsBrowseId,
-               let yt = try? await InnerTube.shared.lyrics(browseId: bid) {
-                let lines = yt.text.components(separatedBy: "\n").enumerated().map {
-                    LyricLine(id: $0.offset, start: 0, end: 0, text: $0.element, words: [], exactWords: false)
-                }
-                result = Lyrics(lines: lines, synced: false, source: yt.source ?? "YouTube Music")
-            }
-            guard loadedFor == key else { return }
+            if result == nil { result = await Self.youTubeLyrics(for: key, browseId: ytLyricsBrowseId) }
+            guard loadedFor == key, !Task.isCancelled else { return }
             if let result { cache[key] = result; state = .loaded(result) }
             else if src == .auto || src == .wordSynced { state = .loading }   // Better Lyrics may still find some (below)
             else { state = .unavailable }
@@ -77,15 +73,30 @@ final class LyricsService: ObservableObject {
             // replaces line timing (or nothing); word timing already shown stays.
             if result?.wordTimed != true, src == .auto || src == .wordSynced {
                 let ext = await BetterLyricsExtension.shared.lyrics(for: track.videoId)
-                guard loadedFor == key else { return }
+                guard loadedFor == key, !Task.isCancelled else { return }
                 if let ext, ext.wordTimed || result?.synced != true {
                     cache[key] = ext; state = .loaded(ext)
                     PerfMonitor.note("lyrics \(track.title) → \(ext.source)")
                 } else if result == nil {
-                    state = .unavailable
+                    // YouTube may have named its lyrics only while the others were asked.
+                    let late = await Self.youTubeLyrics(for: key, browseId: ytLyricsBrowseId)
+                    guard loadedFor == key, !Task.isCancelled else { return }
+                    if let late { cache[key] = late; state = .loaded(late) } else { state = .unavailable }
                 }
             }
         }
+    }
+
+    /// YouTube Music's own plain lyrics. Their ID arrives a moment after the song starts,
+    /// so without one the player is asked again.
+    private static func youTubeLyrics(for videoId: String, browseId: String?) async -> Lyrics? {
+        let player = PlayerController.shared
+        guard let id = browseId ?? (player.current?.videoId == videoId ? player.lyricsBrowseId : nil),
+              let yt = try? await InnerTube.shared.lyrics(browseId: id) else { return nil }
+        let lines = yt.text.components(separatedBy: "\n").enumerated().map {
+            LyricLine(id: $0.offset, start: 0, end: 0, text: $0.element, words: [], exactWords: false)
+        }
+        return Lyrics(lines: lines, synced: false, source: yt.source ?? "YouTube Music")
     }
 
     /// Asks every source at once and returns as soon as the answer is clear, so one slow

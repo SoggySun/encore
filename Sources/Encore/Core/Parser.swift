@@ -392,9 +392,11 @@ enum Parser {
             if tracks[i].album == nil, let a = albumRef { tracks[i].album = a }
         }
 
-        let playlistId = j.find("watchPlaylistEndpoint").playlistId.string
+        // The page's own ID first: a search through the whole reply can find another
+        // album's (from "Other versions"), and Save or Delete would act on that one.
+        let playlistId = (browseId.hasPrefix("VL") ? String(browseId.dropFirst(2)) : nil)
             ?? tracks.first?.playlistId
-            ?? (browseId.hasPrefix("VL") ? String(browseId.dropFirst(2)) : nil)
+            ?? j.find("watchPlaylistEndpoint").playlistId.string
 
         var radio: String?
         var shuffle: String?

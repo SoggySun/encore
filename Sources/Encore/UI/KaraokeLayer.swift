@@ -182,7 +182,27 @@ final class KaraokeLayerView: NSView {
         sparkHost.frame = dim.frame
         CATransaction.commit()
 
-        // Glyph rectangles from Core Text.
+        self.image = image
+        self.rects = []; self.paths = []
+        self.timing = timing
+        self.layoutSize = size
+        self.scale = scale
+        clearAnimated()
+        if isActive { buildAnimated(); resync() } else if fadingOut {
+            fadingOut = false
+            CATransaction.begin(); CATransaction.setDisableActions(true)
+            dim.opacity = inactiveAlpha
+            CATransaction.commit()
+        }
+    }
+
+    /// Finds where each letter is and its outline. Only the line being sung needs this,
+    /// so it's done when a line starts, not for the whole song when it opens.
+    private func measureLetters() {
+        guard rects.isEmpty, let timing, let look else { return }
+        let size = layoutSize
+        let fs = CTFramesetterCreateWithAttributedString(Self.attributed(timing.text, look: look))
+        let frame = CTFramesetterCreateFrame(fs, CFRange(location: 0, length: 0), CGPath(rect: CGRect(origin: .zero, size: size), transform: nil), nil)
         var utf16: [Int] = []; var o = 0
         for ch in timing.text { utf16.append(o); o += ch.utf16.count }
         utf16.append(o)
@@ -230,18 +250,7 @@ final class KaraokeLayerView: NSView {
             if let old = paths[g.ci] { let both = CGMutablePath(); both.addPath(old); both.addPath(placed); paths[g.ci] = both } else { paths[g.ci] = placed }
         }
         self.paths = paths
-        self.image = image
         self.rects = rects
-        self.timing = timing
-        self.layoutSize = size
-        self.scale = scale
-        clearAnimated()
-        if isActive { buildAnimated(); resync() } else if fadingOut {
-            fadingOut = false
-            CATransaction.begin(); CATransaction.setDisableActions(true)
-            dim.opacity = inactiveAlpha
-            CATransaction.commit()
-        }
     }
 
     /// Active → each letter becomes its own little stack (halo, dim copy, lit copy) that
@@ -311,6 +320,7 @@ final class KaraokeLayerView: NSView {
     }
 
     private func buildAnimated() {
+        measureLetters()
         guard let look, let line, let image, let timing, layoutSize.width > 0 else { return }
         let size = layoutSize, scale = self.scale, rects = self.rects
         CATransaction.begin(); CATransaction.setDisableActions(true)

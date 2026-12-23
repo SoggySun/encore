@@ -86,7 +86,9 @@ final class InnerTube {
             }
         }
 
-        let (data, resp) = try await session.data(for: req)
+        let data: Data, resp: URLResponse
+        do { (data, resp) = try await session.data(for: req) }
+        catch let e as URLError where e.code == .cancelled { throw CancellationError() }   // the page moved on: not an error to show
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(code) else {
             let msg = (try? JSON(data: data))?.error.message.string ?? ""
@@ -140,6 +142,30 @@ final class InnerTube {
     func collectionContinuation(_ token: String) async throws -> ([MediaItem], String?) {
         let j = try await browseContinuation(token)
         return Parser.listContinuation(j)
+    }
+
+    /// The songs of a long album or playlist that `page` doesn't have yet. If a part
+    /// fails to load, returns the ones before it.
+    func remainingTracks(of page: CollectionPage) async -> [MediaItem] {
+        await remainingItems(from: page.continuation).filter { $0.videoId != nil }
+    }
+
+    /// Follows a list's "more" pages to the end (up to 60 of them).
+    private func remainingItems(from token: String?) async -> [MediaItem] {
+        var items: [MediaItem] = [], token = token, pages = 0
+        while let t = token, pages < 60, !Task.isCancelled {
+            guard let (more, next) = try? await collectionContinuation(t), !more.isEmpty else { break }
+            items += more
+            token = next == t ? nil : next
+            pages += 1
+        }
+        return items
+    }
+
+    /// The token for the next part of a song list or card grid.
+    private static func listToken(_ j: JSON) -> String? {
+        j.find("musicShelfRenderer").continuations[0].nextContinuationData.continuation.string
+            ?? j.find("gridRenderer").continuations[0].nextContinuationData.continuation.string
     }
 
     func artist(_ browseId: String) async throws -> ArtistPage {
@@ -204,17 +230,7 @@ final class InnerTube {
     /// Everything in one Uploads tab, following its "more" pages (up to ~5,000 items).
     func uploads(_ tab: UploadsTab) async throws -> [MediaItem] {
         let first = try await browse(tab.browseId)
-        var items = Parser.browsePage(first).shelves.flatMap(\.items)
-        var token = first.find("musicShelfRenderer").continuations[0].nextContinuationData.continuation.string
-            ?? first.find("gridRenderer").continuations[0].nextContinuationData.continuation.string
-        var pages = 0
-        while let t = token, pages < 60, !Task.isCancelled {
-            let (more, next) = Parser.listContinuation(try await browseContinuation(t))
-            if more.isEmpty { break }
-            items += more
-            token = next == t ? nil : next
-            pages += 1
-        }
+        let items = Parser.browsePage(first).shelves.flatMap(\.items) + (await remainingItems(from: Self.listToken(first)))
         return items.filter { $0.browseId != nil || $0.videoId != nil }
     }
 
@@ -274,14 +290,19 @@ final class InnerTube {
         }
     }
 
+    /// The first part of a library section; `continuation` leads to the rest.
     func library(_ section: LibrarySection) async throws -> BrowsePage {
-        Parser.browsePage(try await browse(section.browseId))
+        let first = try await browse(section.browseId)
+        var page = Parser.browsePage(first)
+        page.continuation = section == .history ? nil : Self.listToken(first)
+        return page
     }
 
     /// The user's playlists for the sidebar (excluding the "New playlist" tile).
     func libraryPlaylists() async throws -> [MediaItem] {
         let page = try await library(.playlists)
-        return page.shelves.flatMap(\.items).filter { $0.browseId != nil || $0.playlistId != nil }
+        let items = page.shelves.flatMap(\.items) + (await remainingItems(from: page.continuation))
+        return items.filter { $0.browseId != nil || $0.playlistId != nil }
     }
 
     // MARK: Search

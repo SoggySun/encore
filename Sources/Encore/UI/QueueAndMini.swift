@@ -53,6 +53,9 @@ struct QueueView: View {
                     Button { player.autoplay.toggle() } label: { Image(systemName: "infinity") }
                         .foregroundStyle(player.autoplay ? Color.accentColor : .secondary)
                         .help("Autoplay: keep playing similar music when the queue ends")
+                    Button { AppModel.shared.newPlaylistFor = player.queue.map(\.videoId) } label: { Image(systemName: "text.badge.plus") }
+                        .foregroundStyle(.secondary).help("Save the queue as a new playlist")
+                        .disabled(player.queue.isEmpty)
                 }
                 .buttonStyle(BarIconStyle(size: 11, diameter: 24))
                 Button("Clear") { player.clearUpNext() }
@@ -101,12 +104,12 @@ struct QueueView: View {
 struct QueueRow: View {
     let track: Track
     let isCurrent: Bool
-    @EnvironmentObject var player: PlayerController
+    @ObservedObject private var now = PlayerController.shared.now
     @State private var hover = false
     var body: some View {
         HStack(spacing: 10) {
-            Artwork(url: track.thumbnail, cornerRadius: 4).frame(width: 36, height: 36)
-                .overlay { if isCurrent { RoundedRectangle(cornerRadius: 4).fill(.black.opacity(0.4)); PlayingBars(animating: player.isPlaying).foregroundStyle(.white) } }
+            Artwork(url: track.thumbnail, cornerRadius: 4, size: 36).frame(width: 36, height: 36)
+                .overlay { if isCurrent { RoundedRectangle(cornerRadius: 4).fill(.black.opacity(0.4)); PlayingBars(animating: now.isPlaying).foregroundStyle(.white) } }
             VStack(alignment: .leading, spacing: 1) {
                 Text(track.title).font(.system(size: 12, weight: .medium)).lineLimit(1)
                 Text(track.artistLine).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
@@ -408,6 +411,7 @@ struct MenuBarPlayerView: View {
                     Image(systemName: player.likeStatus == .like ? "hand.thumbsup.fill" : "hand.thumbsup")
                 }
                 .buttonStyle(BarIconStyle(size: 13))
+                .accessibilityLabel(player.likeStatus == .like ? "Remove like" : "Like")
             }
             ScrubberBar()                                    // one time display, same bar as the main window
             TransportControls(size: .regular, spread: true)
