@@ -54,6 +54,7 @@ cat > "$HELPER/Contents/Info.plist" <<PLIST
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>1.0</string>
   <key>LSUIElement</key><true/>
+  <key>NSDownloadsFolderUsageDescription</key><string>To move Encore's disk image to the Trash after installing.</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
 </dict></plist>
 PLIST

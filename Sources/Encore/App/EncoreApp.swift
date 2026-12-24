@@ -80,6 +80,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             AppIcon.start()
             LyricsBench.runIfRequested()
             Task { await AppModel.shared.refreshAccount() }
+            // Not through DispatchQueue.main: the open question would hold up everything else on it.
+            RunLoop.main.perform { MainActor.assumeIsolated { MoveToApplications.offerIfNeeded() } }
             // The launch screen never outstays a slow network.
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) { AppModel.shared.launchFinished() }
         }

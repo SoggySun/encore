@@ -86,7 +86,7 @@ cd encore
 ./build.sh --run       # builds build.noindex/Encore.app and opens it
 ```
 
-`./build.sh --install` copies the app to Applications, and `scripts/package.sh` builds a release zip in `dist/`. You can also open `Package.swift` in Xcode. It has three targets: the app, the widgets (`EncoreWidgets`) and the update helper (`EncoreUpdater`).
+`./build.sh --install` copies the app to Applications, and `scripts/package.sh` builds the release DMG and zip in `dist/`. You can also open `Package.swift` in Xcode. It has three targets: the app, the widgets (`EncoreWidgets`) and the update helper (`EncoreUpdater`).
 
 ## How it works
 

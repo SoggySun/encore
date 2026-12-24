@@ -78,6 +78,7 @@ Timing defaults follow Better Lyrics:
 
 Other parts:
 
+- `App/MoveToApplications.swift` offers to move Encore to Applications when you open it from the disk image. The sandboxed app can't write there, so `Sources/EncoreUpdater/Install.swift` copies it, reopens it, and puts the disk image in the Trash.
 - `Core/Updater.swift` reads the repository's releases feed, downloads the new zip with progress, and hands it to `Sources/EncoreUpdater` (bundled as `Contents/Helpers/Encore Updater.app`, not sandboxed) through a request file in the app's container, since a sandboxed app can't pass launch arguments. The helper verifies the zip's Ed25519 signature against the release key, checks the bundle ID, keeps the app's custom name (re-signing it), moves the old copy to the Trash, installs the new one and reopens it. `scripts/package.sh` signs each release zip with the key in `~/.config/encore/update-signing-key` (kept off the repository).
 - `Core/WidgetFeed.swift` writes what's playing to `~/Library/Application Support/Encore Widget/` for the WidgetKit extension in `Sources/EncoreWidgets` (bundled in `Contents/PlugIns`), and acts on its buttons.
 - `Core/UserExtensions.swift` runs the user's extensions in JavaScriptCore with a small `encore` API.

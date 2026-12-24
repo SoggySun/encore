@@ -75,6 +75,10 @@ func fail(_ why: String, reopen app: URL?) -> Never {
     exit(1)
 }
 
+// Not an update but a first install, from the disk image (see Install.swift).
+if CommandLine.arguments.count > 2, CommandLine.arguments[1] == "--finish-install" { finishInstall(Array(CommandLine.arguments.dropFirst(2))) }
+if let source = arg("--install"), let pid = arg("--pid").flatMap(Int32.init) { install(URL(fileURLWithPath: source), afterQuitOf: pid) }
+
 // The app usually downloads the zip itself (showing progress) and passes its path.
 let localZip = arg("--zipPath").map(URL.init(fileURLWithPath:)).flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
 guard let urlString = arg("--url"), let url = URL(string: urlString), url.scheme == "https",

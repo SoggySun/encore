@@ -1,5 +1,8 @@
 #!/bin/bash
-# Builds a release zip for GitHub Releases: dist/Encore-<version>-macOS-arm64.zip
+# Builds the two files for a GitHub release, in dist/:
+#   Encore-<version>.dmg              what people download
+#   Encore-<version>-macOS-arm64.zip  what the app's own updater downloads (plus its .sig)
+# The DMG needs uv (https://docs.astral.sh/uv/), which fetches dmgbuild.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -20,3 +23,9 @@ else
   echo "warning: no update signing key at $KEY; in-app updates won't install this release" >&2
 fi
 echo "Packaged $ZIP"
+
+DMG="dist/$APP_NAME-$VERSION.dmg"
+BACKGROUND="$(mktemp -d)/background.tiff"
+swift scripts/make_dmg_background.swift "$BACKGROUND"
+uvx dmgbuild@2.0.0 -s scripts/dmg_settings.py -D app="build.noindex/$APP_NAME.app" -D background="$BACKGROUND" "$APP_NAME" "$DMG"
+echo "Packaged $DMG"
