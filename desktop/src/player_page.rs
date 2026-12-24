@@ -137,8 +137,18 @@ pub async fn client(app: &AppHandle) -> Option<Client> {
 
 /// The page's cookies, which prove who is signed in.
 pub fn cookies(app: &AppHandle) -> Vec<(String, String)> {
-    let cookies = window(app).cookies_for_url(address(SITE)).unwrap_or_default();
-    cookies.iter().map(|c| (c.name().to_owned(), c.value().to_owned())).collect()
+    // Not cookies_for_url: on macOS it leaves out the ones for all of youtube.com,
+    // and those hold the sign-in.
+    let cookies = window(app).cookies().unwrap_or_default();
+    cookies
+        .iter()
+        .filter(|c| c.domain().is_some_and(belongs_to_site))
+        .map(|c| (c.name().to_owned(), c.value().to_owned()))
+        .collect()
+}
+
+fn belongs_to_site(cookie_domain: &str) -> bool {
+    matches!(cookie_domain.trim_start_matches('.'), "youtube.com" | "music.youtube.com")
 }
 
 /// Sends the player a command, such as `command(app, "seek", 42)`.
@@ -168,7 +178,13 @@ pub fn sign_out(app: &AppHandle) -> tauri::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::is_google;
+    use super::{belongs_to_site, is_google};
+
+    #[test]
+    fn only_youtube_cookies_are_sent() {
+        assert!(belongs_to_site(".youtube.com") && belongs_to_site("music.youtube.com"));
+        assert!(!belongs_to_site(".google.com") && !belongs_to_site("notyoutube.com"));
+    }
 
     #[test]
     fn only_google_pages_open() {
