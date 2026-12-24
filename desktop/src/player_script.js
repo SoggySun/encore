@@ -77,12 +77,15 @@
       const p = player(); const v = video();
       if (!p || !p.getPlayerState) return { ready: false };
       let d = {}; try { d = p.getVideoData() || {}; } catch (e) {}
+      // Why YouTube won't play this song, for example "LOGIN_REQUIRED". "OK" when it will.
+      let status = 'OK'; try { status = p.getPlayerResponse().playabilityStatus.status; } catch (e) {}
       const dur = v && isFinite(v.duration) && v.duration > 0 ? v.duration : (p.getDuration ? p.getDuration() : 0);
       return {
         ready: true,
         // During an ad the player's own state says nothing useful.
         state: adShowing() && v ? (v.paused ? 2 : 1) : p.getPlayerState(),
         ad: adShowing(),
+        problem: status === 'OK' ? null : status,
         time: v ? v.currentTime : p.getCurrentTime(),
         duration: dur || 0,
         videoId: d.video_id || null,

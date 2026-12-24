@@ -14,6 +14,7 @@
         "height": 780,
         "minWidth": 820,
         "minHeight": 560,
+        "preventOverflow": true,
         "backgroundColor": "#0b0a0c",
         "theme": "Dark",
         "backgroundThrottling": "disabled",

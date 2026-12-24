@@ -375,6 +375,14 @@ function songFailed() {
   skipTimer = setTimeout(() => { if (load === loadNumber) next(); }, 1500);
 }
 
+/// YouTube asks some people to sign in before it plays anything. Skipping songs won't help.
+function signInNeeded() {
+  failedLoad = loadNumber;
+  pause();
+  needsLoad = true; // Play tries again
+  toast("YouTube wants you to sign in before it plays this song.");
+}
+
 /// YouTube started a song we didn't ask for: put ours back, but don't fight for ever.
 function wrongSong() {
   if (needsLoad || Date.now() - loadedAt < 1500) return;
@@ -409,6 +417,10 @@ function hearState(page) {
   if (page.videoId !== song.videoId) {
     if (isPlaying) wrongSong();
     return;
+  }
+  // Give the page a moment: right after a load it can still hold the last song's answer.
+  if (page.problem && !started && player.playing && failedLoad !== loadNumber && Date.now() - loadedAt > 3000) {
+    return page.problem === "LOGIN_REQUIRED" ? signInNeeded() : songFailed();
   }
   if (isPlaying && !started) {
     started = true;
