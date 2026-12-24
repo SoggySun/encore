@@ -1,11 +1,11 @@
 import AppKit
 import CoreGraphics
-import CoreImage
 
-/// The app icon artwork: the ticket (Encore's logo) and four symbols in crisp tinted glass, in several
-/// looks that match macOS's icon styles (Default light/dark, Clear, Tinted) plus Pink, Graphite, Silver and Red.
+/// The app icon artwork: the ticket (Encore's logo) and four other symbols, all drawn the same way: a shape
+/// in front and its copy behind, like the two tickets. They come in several looks that match macOS's icon
+/// styles (Default light/dark, Clear, Tinted) plus Pink, Graphite, Silver and Red.
 /// Shared by the Dock icon and Settings (App/AppIcon.swift) and the Finder icon
-/// (scripts/make_icon.swift). The symbols are drawn here on a 100-unit grid (no SF
+/// (scripts/make_icon.swift). The symbols are drawn here on a 1024-unit grid (no SF
 /// Symbols: their licence doesn't allow them in app icons).
 enum IconSymbol: String, CaseIterable, Identifiable, Sendable {
     case ticket = "Ticket", spotlight = "Spotlight", note = "Note", cutout = "Cut-out", wave = "Wave"
@@ -17,15 +17,11 @@ enum IconLook: String, CaseIterable, Sendable {
 }
 
 enum IconArt {
-    private static let ciContext = CIContext(options: [.workingColorSpace: CGColorSpace(name: CGColorSpace.displayP3)!])
     private static let cs = CGColorSpace(name: CGColorSpace.displayP3)!
 
     // MARK: Looks
 
     private struct Palette {
-        var bgTop: CGColor, bgBottom: CGColor
-        var glyphTop: CGColor, glyphBottom: CGColor
-        var discTop: CGColor, discBottom: CGColor
         var tileShadow: CGFloat = 0.32, tileRim: CGFloat = 1, clear = false
     }
 
@@ -38,35 +34,18 @@ enum IconArt {
         return CGColor(colorSpace: cs, components: (0..<4).map { x[$0] + (y[$0] - x[$0]) * t })!
     }
 
-    private static func palette(_ look: IconLook, tint: CGColor) -> Palette {
-        let red = (c(0xff5c62), c(0xd61f30)), white = (c(0xffffff, 0.96), c(0xf1eeea, 0.9))
-        let darkDisc = (c(0xffffff, 0.12), c(0xffffff, 0.05))
+    private static func palette(_ look: IconLook) -> Palette {
         switch look {
-        case .dark: return Palette(bgTop: c(0x2e2e32), bgBottom: c(0x161618), glyphTop: red.0, glyphBottom: red.1, discTop: darkDisc.0, discBottom: darkDisc.1)
-        case .pearl: return Palette(bgTop: c(0xfcfbf9), bgBottom: c(0xe9e6e1), glyphTop: red.0, glyphBottom: red.1,
-                                    discTop: c(0xffffff, 0.92), discBottom: c(0xf3f0eb, 0.92), tileShadow: 0.26)
-        case .graphite: return Palette(bgTop: c(0x48484d), bgBottom: c(0x26262a), glyphTop: white.0, glyphBottom: white.1, discTop: darkDisc.0, discBottom: darkDisc.1)
-        case .pink: return Palette(bgTop: c(0xff6e93), bgBottom: c(0xee2459), glyphTop: white.0, glyphBottom: white.1, discTop: darkDisc.0, discBottom: darkDisc.1)
-        case .silver: return Palette(bgTop: c(0xf7f7f8), bgBottom: c(0xd9d9dd), glyphTop: c(0x3a3a3f), glyphBottom: c(0x1c1c1f), discTop: darkDisc.0, discBottom: darkDisc.1, tileShadow: 0.26)
-        case .red: return Palette(bgTop: c(0xf23d47), bgBottom: c(0xb5142b), glyphTop: white.0, glyphBottom: white.1, discTop: darkDisc.0, discBottom: darkDisc.1)
-        case .clearDark:
-            return Palette(bgTop: c(0xffffff, 0.20), bgBottom: c(0xffffff, 0.07), glyphTop: c(0xffffff, 0.96), glyphBottom: c(0xffffff, 0.78),
-                           discTop: c(0xffffff, 0.16), discBottom: c(0xffffff, 0.06), tileShadow: 0.18, tileRim: 1.2, clear: true)
-        case .clearLight:
-            return Palette(bgTop: c(0xffffff, 0.62), bgBottom: c(0xffffff, 0.36), glyphTop: c(0x3c3c40, 0.92), glyphBottom: c(0x1c1c1f, 0.88),
-                           discTop: c(0xffffff, 0.7), discBottom: c(0xffffff, 0.45), tileShadow: 0.14, tileRim: 1.2, clear: true)
-        case .tintedDark:
-            return Palette(bgTop: mix(c(0x1c1c1f), tint, 0.32), bgBottom: mix(c(0x0e0e10), tint, 0.12),
-                           glyphTop: mix(tint, c(0xffffff), 0.35), glyphBottom: tint, discTop: c(0xffffff, 0.12), discBottom: c(0xffffff, 0.05))
-        case .tintedLight:
-            return Palette(bgTop: mix(c(0xffffff), tint, 0.10), bgBottom: mix(c(0xf1f0ee), tint, 0.18),
-                           glyphTop: mix(tint, c(0xffffff), 0.15), glyphBottom: mix(tint, c(0x000000), 0.15),
-                           discTop: c(0xffffff, 0.85), discBottom: c(0xffffff, 0.6), tileShadow: 0.24)
+        case .pearl, .silver: return Palette(tileShadow: 0.26)
+        case .tintedLight: return Palette(tileShadow: 0.24)
+        case .clearDark: return Palette(tileShadow: 0.18, tileRim: 1.2, clear: true)
+        case .clearLight: return Palette(tileShadow: 0.14, tileRim: 1.2, clear: true)
+        default: return Palette()
         }
     }
 
-    /// The ticket's own colours: the tile, the ticket in front and the one behind it.
-    private static func ticketColors(_ look: IconLook, tint: CGColor) -> (tile: (CGColor, CGColor), front: (CGColor, CGColor), back: (CGColor, CGColor)) {
+    /// The colours: the tile, the shape in front and the one behind it.
+    private static func colors(_ look: IconLook, tint: CGColor) -> (tile: (CGColor, CGColor), front: (CGColor, CGColor), back: (CGColor, CGColor)) {
         let pink = (c(0xff6e93), c(0xee2459)), ink = (c(0x2b2430), c(0x121015))
         let white = c(0xffffff), black = c(0x000000)
         switch look {
@@ -89,39 +68,8 @@ enum IconArt {
 
     /// The finished icon (square, transparent around the tile), `size` pixels.
     static func cgImage(symbol: IconSymbol, look: IconLook, size: Int, tint: CGColor? = nil) -> CGImage? {
-        let S = CGFloat(size)
-        let p = palette(look, tint: tint ?? c(0xff3b54))
-        if symbol == .ticket { return ticketArt(size, look: look, tint: tint ?? c(0xff3b54)).flatMap { tile($0, S: S, palette: p) } }
-        let full = CGRect(x: 0, y: 0, width: S, height: S)
-        let bg = linear(p.bgTop, p.bgBottom, from: S * 0.95, to: S * 0.05, in: full)
-        var art: CIImage
-        switch symbol {
-        case .ticket: return nil   // drawn above
-        case .note:
-            art = glass(bg, mask: mask(S) { ctx, u in drawNote(ctx, u, S: S, scale: 1.12) }, S: S, top: p.glyphTop, bottom: p.glyphBottom)
-        case .cutout:
-            art = glass(bg, mask: mask(S) { ctx, u in
-                ctx.addPath(CGPath(roundedRect: CGRect(x: S / 2 - 57 * u, y: S / 2 - 57 * u, width: 114 * u, height: 114 * u),
-                                   cornerWidth: 47 * u, cornerHeight: 47 * u, transform: nil))
-                ctx.fillPath()
-                ctx.setFillColor(gray: 0, alpha: 1); drawNote(ctx, u, S: S, scale: 0.78); ctx.setFillColor(gray: 1, alpha: 1)
-            }, S: S, top: p.glyphTop, bottom: p.glyphBottom)
-        case .wave:
-            art = glass(bg, mask: mask(S) { ctx, u in drawWave(ctx, u, S: S, scale: 1.1) }, S: S, top: p.glyphTop, bottom: p.glyphBottom)
-        case .spotlight:
-            // The first Encore logo: the e, its tail ending in the pink spotlight. Dark and light looks use the
-            // brand colours (white or ink e, pink spotlight); the others stay one colour, like macOS.
-            let pink = (c(0xff6a93), c(0xf23a6e)), ink = (c(0x2c2b30), c(0x151417)), white = (c(0xffffff), c(0xf1eeea))
-            let (e, dot): ((CGColor, CGColor), (CGColor, CGColor)) = switch look {
-                case .dark: (white, pink)
-                case .pearl: (ink, pink)
-                default: ((p.glyphTop, p.glyphBottom), (p.glyphTop, p.glyphBottom))
-            }
-            art = glass(bg, mask: mask(S) { ctx, u in drawSpotlightE(ctx, u, S: S) }, S: S, top: e.0, bottom: e.1)
-            art = glass(art, mask: mask(S) { ctx, u in drawSpotlightDot(ctx, u, S: S) }, S: S, top: dot.0, bottom: dot.1)
-        }
-        guard let artImage = ciContext.createCGImage(art, from: full, format: .RGBA8, colorSpace: cs) else { return nil }
-        return tile(artImage, S: S, palette: p)
+        let tint = tint ?? c(0xff3b54)
+        return art(symbol, size, look: look, tint: tint).flatMap { tile($0, S: CGFloat(size), palette: palette(look)) }
     }
 
     static func nsImage(symbol: IconSymbol, look: IconLook, size: Int, tint: CGColor? = nil) -> NSImage? {
@@ -183,11 +131,61 @@ enum IconArt {
         moved(path, CGAffineTransform(translationX: 512, y: 516).rotated(by: -9 * .pi / 180).scaledBy(x: 0.95, y: 0.95).translatedBy(x: -541, y: -473))
     }
 
-    /// The whole tile's artwork, `size` pixels: background, the ticket behind, and the ticket in front with its shadow.
-    private static func ticketArt(_ size: Int, look: IconLook, tint: CGColor) -> CGImage? {
+    // MARK: The other symbols (same grid, same tilt, each with its own copy behind)
+
+    /// The front shape of a symbol and the shape behind it.
+    private static func shapes(_ symbol: IconSymbol) -> (front: CGPath, back: CGPath) {
+        switch symbol {
+        case .ticket: return (ticketFront, ticketBack)
+        case .spotlight: return pair(letterE)
+        case .note: return pair(note)
+        case .cutout: return pair(CGPath(ellipseIn: dot(512, 512, 300), transform: nil).subtracting(moved(note, CGAffineTransform(translationX: 512, y: 512).scaledBy(x: 0.62, y: 0.62).translatedBy(x: -530, y: -512))),
+                                  behind: CGPath(ellipseIn: dot(512, 512, 300), transform: nil))
+        case .wave: return pair(wave)
+        }
+    }
+
+    /// Tilts a shape like the ticket, centres it with its copy, and puts that copy up and to the right.
+    private static func pair(_ shape: CGPath, behind: CGPath? = nil) -> (front: CGPath, back: CGPath) {
+        let by: CGFloat = 62, box = shape.boundingBoxOfPath
+        let tilt = CGAffineTransform(translationX: 512, y: 516).rotated(by: -9 * .pi / 180).translatedBy(x: -box.midX - by / 2, y: -box.midY + by / 2)
+        let back = behind ?? shape
+        return (moved(shape, tilt), moved(back.union(moved(back, CGAffineTransform(translationX: by, y: -by))), tilt))
+    }
+
+    /// A line with round ends, as a filled shape.
+    private static func stroke(_ width: CGFloat, _ build: (CGMutablePath) -> Void) -> CGPath {
+        shape(build).copy(strokingWithWidth: width, lineCap: .round, lineJoin: .round, miterLimit: 10)
+    }
+
+    /// Encore's first logo: the e with its spotlight.
+    private static let letterE = stroke(118) { p in
+        p.move(to: CGPoint(x: 300, y: 500)); p.addLine(to: CGPoint(x: 700, y: 500))
+        p.addArc(center: CGPoint(x: 500, y: 500), radius: 200, startAngle: 0, endAngle: -288 * .pi / 180, clockwise: true)
+    }.union(CGPath(ellipseIn: dot(750, 694, 74), transform: nil))
+
+    /// Two notes joined by a beam.
+    private static let note = stroke(76) { p in
+        p.move(to: CGPoint(x: 404, y: 690)); p.addLine(to: CGPoint(x: 404, y: 318))
+        p.addLine(to: CGPoint(x: 718, y: 262)); p.addLine(to: CGPoint(x: 718, y: 634))
+        p.addLine(to: CGPoint(x: 718, y: 330)); p.addLine(to: CGPoint(x: 404, y: 386))   // the beam's lower edge
+    }
+     .union(CGPath(ellipseIn: CGRect(x: 238, y: 604, width: 204, height: 172), transform: nil))
+     .union(CGPath(ellipseIn: CGRect(x: 552, y: 548, width: 204, height: 172), transform: nil))
+
+    /// Five sound bars.
+    private static let wave = stroke(84) { p in
+        for (i, half) in ([90, 190, 270, 160, 70] as [CGFloat]).enumerated() {
+            let x = 512 + CGFloat(i - 2) * 136
+            p.move(to: CGPoint(x: x, y: 512 - half + 42)); p.addLine(to: CGPoint(x: x, y: 512 + half - 42))
+        }
+    }
+
+    /// The whole tile's artwork, `size` pixels: background, the shape behind, and the shape in front with its shadow.
+    private static func art(_ symbol: IconSymbol, _ size: Int, look: IconLook, tint: CGColor) -> CGImage? {
         guard let ctx = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: 0, space: cs,
                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        let k = CGFloat(size) / 1024, colors = ticketColors(look, tint: tint)
+        let k = CGFloat(size) / 1024, colors = colors(look, tint: tint), shapes = shapes(symbol)
         ctx.translateBy(x: 0, y: CGFloat(size)); ctx.scaleBy(x: k, y: -k)   // y down, like the paths
         func fill(_ path: CGPath, _ pair: (CGColor, CGColor)) {
             let box = path.boundingBoxOfPath
@@ -198,134 +196,11 @@ enum IconArt {
             ctx.restoreGState()
         }
         fill(CGPath(rect: CGRect(x: 0, y: 0, width: 1024, height: 1024), transform: nil), colors.tile)
-        fill(ticketBack, colors.back)
+        fill(shapes.back, colors.back)
         ctx.setShadow(offset: CGSize(width: 0, height: -17 * k), blur: 42 * k, color: c(0x000000, look == .clearLight ? 0.28 : 0.45))
         ctx.beginTransparencyLayer(auxiliaryInfo: nil)
-        fill(ticketFront, colors.front)
+        fill(shapes.front, colors.front)
         ctx.endTransparencyLayer()
         return ctx.makeImage()
-    }
-
-    // MARK: Symbols (100-unit grid, centred)
-
-    private static func U(_ x: CGFloat, _ y: CGFloat, _ u: CGFloat, S: CGFloat) -> CGPoint {
-        CGPoint(x: S / 2 + (x - 50) * u, y: S / 2 + (y - 50) * u)
-    }
-
-    /// Oval head tilted 20°, a stem tangent to its right side, and a flag of the stem's
-    /// own thickness that sweeps right and tapers. Joins are rounded by the mask.
-    private static func drawNote(_ ctx: CGContext, _ u: CGFloat, S: CGFloat, scale: CGFloat = 1) {
-        let s = u * scale
-        func P(_ x: CGFloat, _ y: CGFloat) -> CGPoint { U(x, y, s, S: S) }
-        let stemW: CGFloat = 9.5
-        ctx.saveGState()
-        let hc = P(36, 21)
-        ctx.translateBy(x: hc.x, y: hc.y); ctx.rotate(by: 20 * .pi / 180)
-        ctx.fillEllipse(in: CGRect(x: -17.5 * s, y: -12.5 * s, width: 35 * s, height: 25 * s))
-        ctx.restoreGState()
-        let stemX: CGFloat = 52 - stemW + 1.2
-        ctx.fill(CGRect(origin: P(stemX, 22), size: CGSize(width: stemW * s, height: 72 * s)))
-        let f = CGMutablePath()
-        f.move(to: P(stemX, 94))
-        f.addLine(to: P(stemX + stemW, 94))
-        f.addCurve(to: P(78, 62), control1: P(stemX + stemW + 4, 84), control2: P(80, 78))
-        f.addCurve(to: P(73, 50), control1: P(77.5, 57), control2: P(75.5, 53))
-        f.addCurve(to: P(stemX + stemW, 74), control1: P(72, 62), control2: P(66, 70))
-        f.closeSubpath()
-        ctx.addPath(f); ctx.fillPath()
-    }
-
-    /// The Spotlight mark, drawn in the wordmark's own units (x-height 60, stroke 14, round ends)
-    /// around its centre (62, 128), y down, then scaled onto the grid.
-    private static func spotlightSpace(_ ctx: CGContext, _ u: CGFloat, S: CGFloat) {
-        let s = u * 1.14
-        ctx.translateBy(x: S / 2, y: S / 2 + 3 * s)   // optically a touch above centre
-        ctx.scaleBy(x: s, y: -s)
-        ctx.translateBy(x: -62, y: -128)
-    }
-    private static func drawSpotlightE(_ ctx: CGContext, _ u: CGFloat, S: CGFloat) {
-        ctx.saveGState(); spotlightSpace(ctx, u, S: S)
-        let path = CGMutablePath()
-        path.move(to: CGPoint(x: 30, y: 128)); path.addLine(to: CGPoint(x: 90, y: 128))
-        path.addArc(center: CGPoint(x: 60, y: 128), radius: 30, startAngle: 0, endAngle: -320 * .pi / 180, clockwise: true)
-        ctx.addPath(path.copy(strokingWithWidth: 14, lineCap: .round, lineJoin: .round, miterLimit: 10)); ctx.fillPath()
-        ctx.restoreGState()
-    }
-    private static func drawSpotlightDot(_ ctx: CGContext, _ u: CGFloat, S: CGFloat) {
-        ctx.saveGState(); spotlightSpace(ctx, u, S: S)
-        ctx.fillEllipse(in: CGRect(x: 92 - 10, y: 155.3 - 10, width: 20, height: 20))
-        ctx.restoreGState()
-    }
-
-    private static func drawWave(_ ctx: CGContext, _ u: CGFloat, S: CGFloat, scale: CGFloat = 1) {
-        let s = u * scale
-        let hs: [CGFloat] = [34, 62, 86, 56, 30], w: CGFloat = 11.5, gap: CGFloat = 7.5
-        let total = CGFloat(hs.count) * w + CGFloat(hs.count - 1) * gap
-        for (i, h) in hs.enumerated() {
-            let x = 50 - total / 2 + CGFloat(i) * (w + gap)
-            ctx.addPath(CGPath(roundedRect: CGRect(origin: U(x, 50 - h / 2, s, S: S), size: CGSize(width: w * s, height: h * s)),
-                               cornerWidth: w * s / 2, cornerHeight: w * s / 2, transform: nil))
-        }
-        ctx.fillPath()
-    }
-
-    // MARK: Glass
-
-    /// Shapes drawn white on black, then blurred and sharply thresholded: smooth, rounded joins.
-    private static func mask(_ S: CGFloat, smooth: CGFloat = 7, _ build: (CGContext, CGFloat) -> Void) -> CIImage {
-        let n = Int(S)
-        let ctx = CGContext(data: nil, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n, space: CGColorSpaceCreateDeviceGray(),
-                            bitmapInfo: CGImageAlphaInfo.none.rawValue)!
-        ctx.setFillColor(gray: 0, alpha: 1); ctx.fill(CGRect(x: 0, y: 0, width: n, height: n))
-        ctx.setFillColor(gray: 1, alpha: 1)
-        build(ctx, S / 100 * 0.6)
-        let raw = CIImage(cgImage: ctx.makeImage()!)
-        let blurred = raw.clampedToExtent().applyingGaussianBlur(sigma: Double(smooth * S / 1024)).cropped(to: raw.extent)
-        let k: CGFloat = 9
-        return blurred.applyingFilter("CIColorMatrix", parameters: [
-            "inputRVector": CIVector(x: k, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: k, z: 0, w: 0),
-            "inputBVector": CIVector(x: 0, y: 0, z: k, w: 0),
-            "inputBiasVector": CIVector(x: -(k - 1) / 2, y: -(k - 1) / 2, z: -(k - 1) / 2, w: 0)])
-            .applyingFilter("CIColorClamp")
-    }
-
-    private static func linear(_ top: CGColor, _ bottom: CGColor, from y0: CGFloat, to y1: CGFloat, in r: CGRect) -> CIImage {
-        CIFilter(name: "CILinearGradient", parameters: ["inputPoint0": CIVector(x: 0, y: y0), "inputPoint1": CIVector(x: 0, y: y1),
-                                                        "inputColor0": CIColor(cgColor: top), "inputColor1": CIColor(cgColor: bottom)])!
-            .outputImage!.cropped(to: r)
-    }
-    private static func scaled(_ m: CIImage, _ a: CGFloat) -> CIImage {
-        m.applyingFilter("CIColorMatrix", parameters: ["inputRVector": CIVector(x: a, y: 0, z: 0, w: 0),
-                                                       "inputGVector": CIVector(x: 0, y: a, z: 0, w: 0),
-                                                       "inputBVector": CIVector(x: 0, y: 0, z: a, w: 0)])
-    }
-    private static func over(_ top: CIImage, _ bottom: CIImage, mask: CIImage) -> CIImage {
-        top.applyingFilter("CIBlendWithMask", parameters: [kCIInputBackgroundImageKey: bottom, kCIInputMaskImageKey: mask])
-    }
-
-    /// Crisp tinted glass: an ambient and a contact shadow, a body lighter at the top, a
-    /// clean sheen across the upper part, and an even rim lit from the top-left.
-    private static func glass(_ base: CIImage, mask: CIImage, S: CGFloat, top: CGColor, bottom: CGColor, rim: CGFloat = 0.85,
-                              shadow: CGFloat = 1) -> CIImage {
-        let full = CGRect(x: 0, y: 0, width: S, height: S)
-        let black = CIImage(color: CIColor(red: 0, green: 0, blue: 0)).cropped(to: full)
-        var out = base
-        let ambient = mask.transformed(by: CGAffineTransform(translationX: 0, y: -S * 0.02)).clampedToExtent()
-            .applyingGaussianBlur(sigma: Double(S * 0.028)).cropped(to: full)
-        out = over(black, out, mask: scaled(ambient, 0.22 * shadow))
-        let contact = mask.transformed(by: CGAffineTransform(translationX: 0, y: -S * 0.006)).clampedToExtent()
-            .applyingGaussianBlur(sigma: Double(S * 0.006)).cropped(to: full)
-        out = over(black, out, mask: scaled(contact, 0.25 * shadow))
-        out = over(linear(top, bottom, from: S * 0.78, to: S * 0.22, in: full).composited(over: out), out, mask: mask)
-        let sheen = linear(CGColor(red: 1, green: 1, blue: 1, alpha: 0.28), CGColor(red: 1, green: 1, blue: 1, alpha: 0), from: S * 0.8, to: S * 0.5, in: full)
-        out = over(sheen.composited(over: out), out, mask: mask)
-        let eroded = mask.applyingFilter("CIMorphologyMinimum", parameters: ["inputRadius": max(1, S * 0.006)])
-        let rimMask = mask.applyingFilter("CISubtractBlendMode", parameters: [kCIInputBackgroundImageKey: mask, kCIInputImageKey: eroded])
-        let light = CIFilter(name: "CILinearGradient", parameters: [
-            "inputPoint0": CIVector(x: S * 0.3, y: S * 0.75), "inputPoint1": CIVector(x: S * 0.7, y: S * 0.25),
-            "inputColor0": CIColor(red: 1, green: 1, blue: 1, alpha: 1), "inputColor1": CIColor(red: 1, green: 1, blue: 1, alpha: 0.1)])!
-            .outputImage!.cropped(to: full)
-        out = over(light.composited(over: out), out, mask: scaled(rimMask, rim))
-        return out
     }
 }

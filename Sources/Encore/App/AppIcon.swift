@@ -43,7 +43,7 @@ enum AppIcon {
         case .dark: return .dark
         case .light: return .pearl
         case .pink: return .pink
-        case .graphite: return symbol == .ticket && !dark ? .silver : .graphite
+        case .graphite: return dark ? .graphite : .silver
         case .red: return .red
         case .clear: return dark ? .clearDark : .clearLight
         case .automatic:
@@ -51,7 +51,7 @@ enum AppIcon {
             let iconsDark = theme.hasSuffix("Dark") ? true : theme.hasSuffix("Light") ? false : dark
             if theme.hasPrefix("Clear") { return iconsDark ? .clearDark : .clearLight }
             if theme.hasPrefix("Tinted") { return iconsDark ? .tintedDark : .tintedLight }
-            return iconsDark ? .dark : symbol == .ticket ? .pink : .pearl   // the ticket's own colours are pink and black
+            return iconsDark ? .dark : .pink
         }
     }
 
