@@ -6,7 +6,8 @@
 
 <p align="center">
   <b>YouTube Music, made for the Mac.</b><br>
-  A native SwiftUI client with word-by-word synced lyrics, a lock screen player, widgets and Liquid Glass.
+  A native SwiftUI client with word-by-word synced lyrics, a lock screen player, widgets and Liquid Glass.<br>
+  There's an early version for Windows and Linux too.
 </p>
 
 <p align="center">
@@ -14,12 +15,14 @@
   <a href="https://github.com/SoggySun/encore/releases"><img src="https://img.shields.io/github/downloads/SoggySun/encore/total?color=444" alt="Downloads"></a>
   <img src="https://img.shields.io/badge/macOS-14%2B-444?logo=apple" alt="macOS 14 or later">
   <img src="https://img.shields.io/badge/Apple%20Silicon-arm64-444" alt="Apple Silicon">
+  <img src="https://img.shields.io/badge/Windows%20%C2%B7%20Linux-early-444" alt="Early version for Windows and Linux">
   <img src="https://img.shields.io/badge/Swift-SwiftUI-F05138?logo=swift&logoColor=white" alt="Swift and SwiftUI">
+  <img src="https://img.shields.io/badge/Rust-Tauri-B7410E?logo=rust&logoColor=white" alt="Rust and Tauri">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/SoggySun/encore?color=444" alt="MIT license"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/SoggySun/encore/releases/latest"><b>Download</b></a> ·
+  <a href="#install"><b>Download for Mac, Windows or Linux</b></a> ·
   <a href="#features">Features</a> ·
   <a href="#build-from-source">Build</a> ·
   <a href="docs/ARCHITECTURE.md">Architecture</a>
@@ -32,42 +35,57 @@ https://github.com/user-attachments/assets/ad9ed2b3-3770-4d98-b6e7-bf348c194970
 
 ## Features
 
-**Listening**
-- Home, Explore, Charts, Moods, New Releases and your whole library: playlists, liked songs, albums, artists, uploads and history.
-- Search with live suggestions and filters for songs, videos, albums, artists, playlists and podcasts.
-- A queue you can reorder, plus shuffle, repeat, autoplay radio, crossfade (up to 12 s), a sleep timer and playback speed.
+**Find and play**
+- Home, Explore, Charts, Moods and New Releases, plus your whole library: liked songs, playlists, albums, artists, uploads and history.
+- Search with live suggestions and filters for songs, videos, albums, artists, playlists and podcasts. Paste a YouTube link and it opens or plays.
+- **Speed Dial** keeps the things you play most at the top of Home.
+- Make, edit and delete playlists, save the queue as one, and upload your own music by dropping files on the Uploads page.
+- A queue you can reorder, shuffle, repeat, radio, and similar music when the queue ends. It's still there after a restart.
+- Crossfade up to 12 s that leaves albums gapless, a sleep timer and playback speed.
 
 **Now Playing**
-- A full-window player with an animated background drawn from the artwork, and Song/Video switching.
-- **Synced lyrics that follow the singer.** Each word fills as it's sung and waits through pauses and held notes. Timings come from Better Lyrics, KuGou, NetEase and LRCLIB, with YouTube Music's own lyrics as the fallback.
+- A full-window player whose background is painted from the cover, with **animated covers** and Song/Video switching.
+- **Lyrics that follow the singer.** Each word fills as it's sung, waits through pauses, and glows on long notes. Choose the style, size and alignment, or click a line to jump to it.
+- Timings come from Better Lyrics, KuGou, NetEase and LRCLIB, with YouTube Music's own lyrics as the fallback.
 
 **All over your Mac**
 - A lock screen player with controls and an AirPlay picker, tinted to the cover.
-- A mini player, a menu bar player, and desktop widgets in three sizes.
-- Media keys, Control Center, AirPods controls and the Dock menu all work.
+- A mini player, a menu bar player, and two desktop widgets in up to three sizes.
+- Media keys, Control Center, AirPods and the Dock menu all work. Song-change notifications are there if you want them.
 
 **Your way**
-- Light or dark, any accent colour, and Liquid Glass, Frosted or Solid panels.
+- Light or dark, any accent colour, and Liquid Glass, Frosted or Solid panels. The window takes its colours from the song.
 - Five app icons, from the pink ticket to the first "e", that follow the system's light, dark, clear and tinted styles.
-- Rebindable shortcuts, a ⌘K command menu, and a layout that adapts from full screen down to a half-screen tile.
-- Small JavaScript extensions, plus built-in SponsorBlock and auto-skip for disliked songs.
-- Signed in-app updates.
+- A sidebar you can rearrange, rebindable shortcuts, a ⌘K command menu, and two-finger swipes to go back.
+- A layout that fits anything from full screen to a half-screen tile.
+
+**Extras**
+- SponsorBlock skips intros and talking, and songs you disliked can skip themselves.
+- Small JavaScript extensions of your own, and the Better Lyrics extension if you prefer its look.
+- Signed updates that install themselves.
+
+**On Windows and Linux**
+- A separate app in Rust with the same look: browsing, search, your library, the queue, timed lyrics and media keys. It's an early version, and [this list](desktop/README.md#what-it-can-do) says what it has and what is still Mac-only.
 
 ## Screenshots
 
 | Home | Now Playing |
 | --- | --- |
 | ![Home](docs/screenshots/home.jpg) | ![Now Playing with synced lyrics](docs/screenshots/nowplaying.jpg) |
-| **Lock screen and mini player** | **Search** |
-| ![Lock screen card and mini player](docs/screenshots/players.jpg) | ![Search](docs/screenshots/search.jpg) |
+| **Mini player, in each song's colours** | **Search** |
+| ![The mini player with two songs, one blue and one purple](docs/screenshots/players.jpg) | ![Search](docs/screenshots/search.jpg) |
 | **Artist** | **Appearance** |
 | ![Artist page](docs/screenshots/artist.jpg) | ![Appearance settings](docs/screenshots/settings.jpg) |
 
-<sub>Taken signed out, with sample content. Artwork belongs to its owners. The lyrics are from a public-domain hymn.</sub>
+<sub>Taken signed out, with sample content. Artwork belongs to its owners. The lyrics are a traditional folk song.</sub>
 
 ## Install
 
-1. Download `Encore-x.y.z.dmg` from the [latest release](https://github.com/SoggySun/encore/releases/latest), open it and drag **Encore** into Applications.
+All downloads are on the [latest release](https://github.com/SoggySun/encore/releases/latest) page.
+
+### Mac
+
+1. Download `Encore-x.y.z.dmg`, open it and drag **Encore** into Applications.
 2. The app isn't notarised yet, so macOS blocks the first open. Go to **System Settings → Privacy & Security** and choose **Open Anyway**, or run:
    ```bash
    xattr -dr com.apple.quarantine /Applications/Encore.app
@@ -75,6 +93,19 @@ https://github.com/user-attachments/assets/ad9ed2b3-3770-4d98-b6e7-bf348c194970
 3. Click **Continue with Google** and sign in on Google's own page.
 
 Encore keeps itself up to date after that. You need an Apple Silicon Mac with macOS 14 or later. Liquid Glass needs macOS 26; earlier versions use frosted glass.
+
+### Windows and Linux
+
+This is a separate app, written in Rust with [Tauri](https://tauri.app). It is an early version, so [some Mac features are missing](desktop/README.md#what-it-can-do).
+
+| System | File |
+| --- | --- |
+| Windows 10 or 11 | `Encore_x.y.z_x64-setup.exe` |
+| Ubuntu, Debian, Mint | `Encore_x.y.z_amd64.deb` |
+| Fedora, openSUSE | `Encore-x.y.z-1.x86_64.rpm` |
+| Other Linux | `Encore_x.y.z_amd64.AppImage` (make it executable, then open it) |
+
+The Windows installer isn't signed, so Windows may warn about an unknown publisher. Choose **More info**, then **Run anyway**. This version doesn't update itself yet.
 
 ## Build from source
 
@@ -97,7 +128,7 @@ cd encore
 
 To change something yourself, start with [docs/CHANGING-THINGS.md](docs/CHANGING-THINGS.md), which says which file to open for what. More detail is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-An early version for Windows and Linux, written in Rust, is in [desktop/](desktop/README.md).
+The Rust code for Windows and Linux is in [desktop/](desktop/README.md), which also explains how to build it.
 
 ## Privacy
 
@@ -112,7 +143,7 @@ An early version for Windows and Linux, written in Rust, is in [desktop/](deskto
 - There are no offline downloads, because YouTube keeps those to its own apps.
 - There's no built-in equaliser, because WebKit doesn't expose the audio stream. A system-wide equaliser still works.
 - The lock screen player uses a private macOS API, so a future macOS could switch it off.
-- It's macOS and Apple Silicon only for now. Notarisation and a Universal build are next on the list.
+- The Mac app needs Apple Silicon. Notarisation and a Universal build are next on the list.
 
 ## Credits
 

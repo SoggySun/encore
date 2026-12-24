@@ -56,7 +56,7 @@ npx @tauri-apps/cli@2 build
 ```
 
 The installers appear in `target/release/bundle/`. An installer must be built on the system it is for.
-GitHub also builds them: open the repository's Actions tab, pick "desktop", and download from a finished run.
+Ready-made ones are on the [latest release](https://github.com/SoggySun/encore/releases/latest) page. GitHub builds them on every change: for the newest build, open the Actions tab, pick "desktop", and download from a finished run.
 
 ## Which file to open to change what
 
