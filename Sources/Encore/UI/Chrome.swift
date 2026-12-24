@@ -82,35 +82,27 @@ struct TopBar: View {
 
 }
 
-/// The app mark: a music note in YouTube red on a tile that follows light/dark
-/// mode — the same drawing as the Dock icon (AppIcon.swift) and the menu-bar note.
+/// The app mark: the two tickets on a tile that follows light/dark mode, like the Dock icon (IconArt.swift).
 struct AppMark: View {
     var size: CGFloat = 24
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: size * 0.27, style: .continuous)
-                .fill(scheme == .dark
-                      ? LinearGradient(colors: [Color(white: 0.2), Color(white: 0.07)], startPoint: .top, endPoint: .bottom)
-                      : LinearGradient(colors: [.white, Color(white: 0.9)], startPoint: .top, endPoint: .bottom))
-                .overlay(RoundedRectangle(cornerRadius: size * 0.27, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
-            // The brand mark (as in the app icon): the e, its tail ending in the pink spotlight.
-            Canvas { ctx, sz in
-                let k = sz.width * 0.6 / 80   // the mark is ~80 units wide in the wordmark's units
-                ctx.translateBy(x: sz.width / 2, y: sz.height / 2 - 2 * k)
-                ctx.scaleBy(x: k, y: k)
-                ctx.translateBy(x: -62, y: -128)
-                var e = Path()
-                e.move(to: CGPoint(x: 30, y: 128)); e.addLine(to: CGPoint(x: 90, y: 128))
-                e.addArc(center: CGPoint(x: 60, y: 128), radius: 30, startAngle: .degrees(0), endAngle: .degrees(-320), clockwise: true)
-                ctx.stroke(e, with: .color(scheme == .dark ? .white : Color(white: 0.08)),
-                           style: StrokeStyle(lineWidth: 14, lineCap: .round, lineJoin: .round))
-                ctx.fill(Path(ellipseIn: CGRect(x: 82, y: 145.3, width: 20, height: 20)),
-                         with: .color(Color(red: 1, green: 0x45 / 255, blue: 0x79 / 255)))
+        let dark = scheme == .dark
+        let pink = [Color(red: 1, green: 0.43, blue: 0.58), Color(red: 0.93, green: 0.14, blue: 0.35)]
+        let ink = [Color(red: 0.2, green: 0.17, blue: 0.22), Color(red: 0.08, green: 0.07, blue: 0.09)]
+        RoundedRectangle(cornerRadius: size * 0.27, style: .continuous)
+            .fill(LinearGradient(colors: dark ? ink : pink, startPoint: .top, endPoint: .bottom))
+            .overlay(RoundedRectangle(cornerRadius: size * 0.27, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
+            .overlay {
+                Canvas { ctx, sz in
+                    ctx.scaleBy(x: sz.width / 1024, y: sz.height / 1024)
+                    ctx.fill(Path(IconArt.ticketBack), with: .linearGradient(Gradient(colors: dark ? pink : ink), startPoint: .zero, endPoint: CGPoint(x: 0, y: 1024)))
+                    // The tear dots only show when there's room for them.
+                    ctx.fill(Path(size < 40 ? IconArt.ticketSmall : IconArt.ticketFront), with: .color(.white))
+                }
             }
-        }
-        .frame(width: size, height: size)
+            .frame(width: size, height: size)
     }
 }
 

@@ -428,14 +428,13 @@ private struct AppIconSettings: View {
     @State private var systemTick = 0   // re-render previews when macOS's look changes
 
     var body: some View {
-        let look = AppIcon.look(for: prefs.appIconStyle)
         SettingsCard("App icon") {
             HStack(spacing: 14) {
                 ForEach(IconSymbol.allCases) { symbol in
                     let on = prefs.appIconSymbol == symbol
                     Button { withAnimation(.spring(duration: 0.3)) { prefs.appIconSymbol = symbol } } label: {
                         VStack(spacing: 6) {
-                            IconPreview(symbol: symbol, look: look, tick: systemTick)
+                            IconPreview(symbol: symbol, look: AppIcon.look(for: prefs.appIconStyle, symbol: symbol), tick: systemTick)
                                 .frame(width: 76, height: 76)
                                 .background(RoundedRectangle(cornerRadius: 20, style: .continuous)
                                     .fill(Color.accentColor.opacity(on ? 0.18 : 0)))

@@ -26,6 +26,7 @@ Everything is in `Sources/Encore`. `UI/` is what you see, `Core/` is what happen
 | Which settings are on by default | `Core/Prefs.swift` | `init` |
 | How fast panels and menus move | `UI/Theme.swift` | `enum Motion` |
 | The look of glass panels and buttons | `UI/Theme.swift` | `GlassPanel`, `CapsuleButtonStyle` |
+| The app icon | `App/IconArt.swift` | `ticketColors`; then delete `Resources/AppIcon.icns` and build |
 | The moving background | `UI/AmbientBackground.swift` | `AmbientLayerView` |
 | The sidebar | `UI/Sidebar.swift` | `SidebarView` |
 | The bar at the top | `UI/Chrome.swift` | |

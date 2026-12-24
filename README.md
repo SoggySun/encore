@@ -48,7 +48,7 @@ https://github.com/user-attachments/assets/ad9ed2b3-3770-4d98-b6e7-bf348c194970
 
 **Your way**
 - Light or dark, any accent colour, and Liquid Glass, Frosted or Solid panels.
-- Four app icons that follow the system's light, dark, clear and tinted styles.
+- Five app icons, from the pink ticket to the first "e", that follow the system's light, dark, clear and tinted styles.
 - Rebindable shortcuts, a ⌘K command menu, and a layout that adapts from full screen down to a half-screen tile.
 - Small JavaScript extensions, plus built-in SponsorBlock and auto-skip for disliked songs.
 - Signed in-app updates.

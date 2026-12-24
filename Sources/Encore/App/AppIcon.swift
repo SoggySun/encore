@@ -37,12 +37,13 @@ enum AppIcon {
     static var systemIconTheme: String { UserDefaults.standard.string(forKey: "AppleIconAppearanceTheme") ?? "RegularAutomatic" }
 
     /// The look to use for a style, right now.
-    static func look(for style: Prefs.AppIconStyle) -> IconLook {
+    static func look(for style: Prefs.AppIconStyle, symbol: IconSymbol) -> IconLook {
         let dark = systemIsDark
         switch style {
         case .dark: return .dark
         case .light: return .pearl
-        case .graphite: return .graphite
+        case .pink: return .pink
+        case .graphite: return symbol == .ticket && !dark ? .silver : .graphite
         case .red: return .red
         case .clear: return dark ? .clearDark : .clearLight
         case .automatic:
@@ -50,7 +51,7 @@ enum AppIcon {
             let iconsDark = theme.hasSuffix("Dark") ? true : theme.hasSuffix("Light") ? false : dark
             if theme.hasPrefix("Clear") { return iconsDark ? .clearDark : .clearLight }
             if theme.hasPrefix("Tinted") { return iconsDark ? .tintedDark : .tintedLight }
-            return iconsDark ? .dark : .pearl
+            return iconsDark ? .dark : symbol == .ticket ? .pink : .pearl   // the ticket's own colours are pink and black
         }
     }
 
@@ -59,7 +60,7 @@ enum AppIcon {
 
     static func update() {
         let symbol = Prefs.shared.appIconSymbol
-        let look = look(for: Prefs.shared.appIconStyle)
+        let look = look(for: Prefs.shared.appIconStyle, symbol: symbol)
         let tintKey = look == .tintedDark || look == .tintedLight ? "\(NSColor.controlAccentColor)" : ""
         if let s = shown, s.0 == symbol, s.1 == look, s.2 == tintKey { return }
         shown = (symbol, look, tintKey)

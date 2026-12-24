@@ -430,11 +430,18 @@ extension View {
 }
 
 
-/// Menu-bar icon: a plain music note as a template image (adapts to the menu bar).
+/// Menu-bar icon: the ticket as a template image (adapts to the menu bar).
 enum MenuBarIcon {
     static let image: NSImage = {
-        let cfg = NSImage.SymbolConfiguration(pointSize: 14, weight: .semibold)
-        let img = NSImage(systemSymbolName: "music.note", accessibilityDescription: AppInfo.name)!.withSymbolConfiguration(cfg)!
+        let path = IconArt.ticketSmall, box = path.boundingBoxOfPath, size = NSSize(width: 18, height: 16)
+        let img = NSImage(size: size, flipped: true) { _ in
+            guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
+            let k = min(size.width / box.width, size.height / box.height)
+            ctx.translateBy(x: size.width / 2, y: size.height / 2); ctx.scaleBy(x: k, y: k); ctx.translateBy(x: -box.midX, y: -box.midY)
+            ctx.addPath(path); ctx.fillPath()
+            return true
+        }
+        img.accessibilityDescription = AppInfo.name
         img.isTemplate = true
         return img
     }()

@@ -2,18 +2,18 @@ import AppKit
 import CoreGraphics
 import CoreImage
 
-/// The app icon artwork: four symbols in crisp tinted glass, in several looks that match
-/// macOS's icon styles (Default light/dark, Clear, Tinted) plus Graphite and Red.
+/// The app icon artwork: the ticket (Encore's logo) and four symbols in crisp tinted glass, in several
+/// looks that match macOS's icon styles (Default light/dark, Clear, Tinted) plus Pink, Graphite, Silver and Red.
 /// Shared by the Dock icon and Settings (App/AppIcon.swift) and the Finder icon
 /// (scripts/make_icon.swift). The symbols are drawn here on a 100-unit grid (no SF
 /// Symbols: their licence doesn't allow them in app icons).
 enum IconSymbol: String, CaseIterable, Identifiable, Sendable {
-    case spotlight = "Spotlight", note = "Note", cutout = "Cut-out", wave = "Wave"
+    case ticket = "Ticket", spotlight = "Spotlight", note = "Note", cutout = "Cut-out", wave = "Wave"
     var id: String { rawValue }
 }
 
 enum IconLook: String, CaseIterable, Sendable {
-    case dark, pearl, graphite, red, clearDark, clearLight, tintedDark, tintedLight
+    case pink, dark, pearl, graphite, silver, red, clearDark, clearLight, tintedDark, tintedLight
 }
 
 enum IconArt {
@@ -46,6 +46,8 @@ enum IconArt {
         case .pearl: return Palette(bgTop: c(0xfcfbf9), bgBottom: c(0xe9e6e1), glyphTop: red.0, glyphBottom: red.1,
                                     discTop: c(0xffffff, 0.92), discBottom: c(0xf3f0eb, 0.92), tileShadow: 0.26)
         case .graphite: return Palette(bgTop: c(0x48484d), bgBottom: c(0x26262a), glyphTop: white.0, glyphBottom: white.1, discTop: darkDisc.0, discBottom: darkDisc.1)
+        case .pink: return Palette(bgTop: c(0xff6e93), bgBottom: c(0xee2459), glyphTop: white.0, glyphBottom: white.1, discTop: darkDisc.0, discBottom: darkDisc.1)
+        case .silver: return Palette(bgTop: c(0xf7f7f8), bgBottom: c(0xd9d9dd), glyphTop: c(0x3a3a3f), glyphBottom: c(0x1c1c1f), discTop: darkDisc.0, discBottom: darkDisc.1, tileShadow: 0.26)
         case .red: return Palette(bgTop: c(0xf23d47), bgBottom: c(0xb5142b), glyphTop: white.0, glyphBottom: white.1, discTop: darkDisc.0, discBottom: darkDisc.1)
         case .clearDark:
             return Palette(bgTop: c(0xffffff, 0.20), bgBottom: c(0xffffff, 0.07), glyphTop: c(0xffffff, 0.96), glyphBottom: c(0xffffff, 0.78),
@@ -63,16 +65,38 @@ enum IconArt {
         }
     }
 
+    /// The ticket's own colours: the tile, the ticket in front and the one behind it.
+    private static func ticketColors(_ look: IconLook, tint: CGColor) -> (tile: (CGColor, CGColor), front: (CGColor, CGColor), back: (CGColor, CGColor)) {
+        let pink = (c(0xff6e93), c(0xee2459)), ink = (c(0x2b2430), c(0x121015))
+        let white = c(0xffffff), black = c(0x000000)
+        switch look {
+        case .pink: return (pink, (white, c(0xfbe6eb)), ink)
+        case .dark: return ((c(0x322b38), c(0x141117)), (white, c(0xf3e9ec)), pink)
+        case .pearl: return ((white, c(0xefe9ec)), pink, ink)
+        case .graphite: return ((c(0x48484d), c(0x26262a)), (white, c(0xe6e6e9)), (c(0x8e8e94), c(0x6c6c72)))
+        case .silver: return ((c(0xf7f7f8), c(0xd9d9dd)), (c(0x3a3a3f), c(0x1c1c1f)), (c(0xb4b4ba), c(0x98989e)))
+        case .red: return ((c(0xf23d47), c(0xb5142b)), (white, c(0xfbe6e8)), (c(0x7a0c1c), c(0x540612)))
+        case .clearDark: return ((c(0xffffff, 0.22), c(0xffffff, 0.08)), (white, c(0xffffff, 0.94)), (c(0xffffff, 0.42), c(0xffffff, 0.28)))
+        case .clearLight: return ((c(0xffffff, 0.62), c(0xffffff, 0.36)), (white, c(0xffffff, 0.96)), (c(0x1c1c1f, 0.69), c(0x1c1c1f, 0.59)))
+        case .tintedDark: return ((mix(c(0x1c1c1f), tint, 0.32), mix(c(0x0e0e10), tint, 0.12)), (mix(tint, white, 0.55), mix(tint, white, 0.25)),
+                                  (mix(tint, black, 0.25), mix(tint, black, 0.45)))
+        case .tintedLight: return ((mix(white, tint, 0.12), mix(c(0xf1f0ee), tint, 0.26)), (mix(tint, white, 0.25), tint),
+                                   (mix(tint, black, 0.3), mix(tint, black, 0.5)))
+        }
+    }
+
     // MARK: Rendering
 
     /// The finished icon (square, transparent around the tile), `size` pixels.
     static func cgImage(symbol: IconSymbol, look: IconLook, size: Int, tint: CGColor? = nil) -> CGImage? {
         let S = CGFloat(size)
         let p = palette(look, tint: tint ?? c(0xff3b54))
+        if symbol == .ticket { return ticketArt(size, look: look, tint: tint ?? c(0xff3b54)).flatMap { tile($0, S: S, palette: p) } }
         let full = CGRect(x: 0, y: 0, width: S, height: S)
         let bg = linear(p.bgTop, p.bgBottom, from: S * 0.95, to: S * 0.05, in: full)
         var art: CIImage
         switch symbol {
+        case .ticket: return nil   // drawn above
         case .note:
             art = glass(bg, mask: mask(S) { ctx, u in drawNote(ctx, u, S: S, scale: 1.12) }, S: S, top: p.glyphTop, bottom: p.glyphBottom)
         case .cutout:
@@ -85,7 +109,7 @@ enum IconArt {
         case .wave:
             art = glass(bg, mask: mask(S) { ctx, u in drawWave(ctx, u, S: S, scale: 1.1) }, S: S, top: p.glyphTop, bottom: p.glyphBottom)
         case .spotlight:
-            // The brand mark: the e, its tail ending in the pink spotlight. Dark and light looks use the
+            // The first Encore logo: the e, its tail ending in the pink spotlight. Dark and light looks use the
             // brand colours (white or ink e, pink spotlight); the others stay one colour, like macOS.
             let pink = (c(0xff6a93), c(0xf23a6e)), ink = (c(0x2c2b30), c(0x151417)), white = (c(0xffffff), c(0xf1eeea))
             let (e, dot): ((CGColor, CGColor), (CGColor, CGColor)) = switch look {
@@ -132,6 +156,53 @@ enum IconArt {
                            locations: [0, 0.45, 1])!
         ctx.drawLinearGradient(g, start: CGPoint(x: t.midX, y: t.maxY), end: CGPoint(x: t.midX, y: t.minY), options: [])
         ctx.restoreGState()
+        return ctx.makeImage()
+    }
+
+    // MARK: Ticket (1024-unit grid, y down)
+
+    /// The ticket in front: notches where it tears, a row of dots, and two slots that make it an E.
+    static let ticketFront = place(notched.subtracting(slots).subtracting(tearDots))
+    /// The second ticket, behind it: that one is the encore. It shows by the same amount on top and on the right.
+    static let ticketBack = place(notched.union(moved(notched, CGAffineTransform(translationX: 78, y: -78))))
+    /// Only the front ticket, without the dots: for the menu bar and other tiny sizes.
+    static let ticketSmall = place(notched.subtracting(slots))
+
+    private static func dot(_ x: CGFloat, _ y: CGFloat, _ r: CGFloat) -> CGRect { CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r) }
+    private static func moved(_ path: CGPath, _ by: CGAffineTransform) -> CGPath { var t = by; return path.copy(using: &t)! }
+    private static func shape(_ build: (CGMutablePath) -> Void) -> CGPath { let p = CGMutablePath(); build(p); return p }
+    private static let notched = CGPath(roundedRect: CGRect(x: 196, y: 246, width: 612, height: 532), cornerWidth: 54, cornerHeight: 54, transform: nil)
+        .subtracting(shape { p in for y in [246, 778] as [CGFloat] { p.addEllipse(in: dot(400, y, 48)) } })
+    private static let slots = shape { p in
+        for y in [384, 544] as [CGFloat] { p.addRoundedRect(in: CGRect(x: 536, y: y, width: 400, height: 96), cornerWidth: 48, cornerHeight: 48) }
+    }
+    private static let tearDots = shape { p in for y in stride(from: CGFloat(372), through: 652, by: 70) { p.addEllipse(in: dot(400, y, 18)) } }
+
+    /// Tilts the pair and centres it on the grid.
+    private static func place(_ path: CGPath) -> CGPath {
+        moved(path, CGAffineTransform(translationX: 512, y: 516).rotated(by: -9 * .pi / 180).scaledBy(x: 0.95, y: 0.95).translatedBy(x: -541, y: -473))
+    }
+
+    /// The whole tile's artwork, `size` pixels: background, the ticket behind, and the ticket in front with its shadow.
+    private static func ticketArt(_ size: Int, look: IconLook, tint: CGColor) -> CGImage? {
+        guard let ctx = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: 0, space: cs,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        let k = CGFloat(size) / 1024, colors = ticketColors(look, tint: tint)
+        ctx.translateBy(x: 0, y: CGFloat(size)); ctx.scaleBy(x: k, y: -k)   // y down, like the paths
+        func fill(_ path: CGPath, _ pair: (CGColor, CGColor)) {
+            let box = path.boundingBoxOfPath
+            ctx.saveGState()
+            ctx.addPath(path); ctx.clip()
+            ctx.drawLinearGradient(CGGradient(colorsSpace: cs, colors: [pair.0, pair.1] as CFArray, locations: nil)!,
+                                   start: CGPoint(x: 0, y: box.minY), end: CGPoint(x: 0, y: box.maxY), options: [])
+            ctx.restoreGState()
+        }
+        fill(CGPath(rect: CGRect(x: 0, y: 0, width: 1024, height: 1024), transform: nil), colors.tile)
+        fill(ticketBack, colors.back)
+        ctx.setShadow(offset: CGSize(width: 0, height: -17 * k), blur: 42 * k, color: c(0x000000, look == .clearLight ? 0.28 : 0.45))
+        ctx.beginTransparencyLayer(auxiliaryInfo: nil)
+        fill(ticketFront, colors.front)
+        ctx.endTransparencyLayer()
         return ctx.makeImage()
     }
 

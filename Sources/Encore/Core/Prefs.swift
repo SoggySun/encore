@@ -30,7 +30,7 @@ final class Prefs: ObservableObject {
     /// The Dock icon's look. Automatic follows macOS: light or dark mode, and the icon
     /// style in System Settings › Appearance (Default, Dark, Clear or Tinted).
     enum AppIconStyle: String, CaseIterable, Identifiable {
-        case automatic = "Automatic", dark = "Dark", light = "Light", clear = "Clear", graphite = "Graphite", red = "Red"
+        case automatic = "Automatic", pink = "Pink", dark = "Dark", light = "Light", clear = "Clear", graphite = "Graphite", red = "Red"
         var id: String { rawValue }
     }
 
@@ -148,7 +148,7 @@ final class Prefs: ObservableObject {
         nowPlayingLayout = s("nowPlayingLayout", b("showLyrics", true) ? .lyrics : .artwork)
         artworkMotion = b("artworkMotion", true)
         animatedCovers = b("animatedCovers", true)
-        appIconSymbol = s("appIconSymbol", .spotlight)
+        appIconSymbol = s("appIconSymbol", .ticket)
         appIconStyle = s("appIconStyle", .automatic)
         lockScreenArtwork = b("lockScreenArtwork", true)
         glassMiniPlayers = b("glassMiniPlayers", true)
