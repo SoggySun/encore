@@ -67,8 +67,8 @@ https://github.com/user-attachments/assets/ad9ed2b3-3770-4d98-b6e7-bf348c194970
 
 ## Install
 
-1. Download `Encore-x.y.z-macOS-arm64.zip` from the [latest release](https://github.com/SoggySun/encore/releases/latest) and move **Encore.app** to Applications.
-2. The app isn't notarised yet. The first time, right-click it and choose **Open**, or run:
+1. Download `Encore-x.y.z.dmg` from the [latest release](https://github.com/SoggySun/encore/releases/latest), open it and drag **Encore** into Applications.
+2. The app isn't notarised yet, so macOS blocks the first open. Go to **System Settings → Privacy & Security** and choose **Open Anyway**, or run:
    ```bash
    xattr -dr com.apple.quarantine /Applications/Encore.app
    ```

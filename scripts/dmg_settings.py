@@ -9,9 +9,9 @@ icon = "Resources/AppIcon.icns"
 background = defines["background"]
 format = "ULMO"  # small, and opens on macOS 10.15 or later
 
-window_rect = ((200, 160), (660, 420))
+window_rect = ((200, 160), (660, 452))
 default_view = "icon-view"
 show_status_bar = show_tab_view = show_toolbar = show_pathbar = show_sidebar = False
 icon_size = 128
 text_size = 13
-icon_locations = {name: (175, 200), "Applications": (485, 200)}
+icon_locations = {name: (175, 195), "Applications": (485, 195)}

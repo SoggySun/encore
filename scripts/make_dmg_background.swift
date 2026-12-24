@@ -3,8 +3,9 @@
 // The icon positions here must match scripts/dmg_settings.py.
 import AppKit
 
-let size = NSSize(width: 660, height: 420)
-let iconY: CGFloat = 200          // from the top, like Finder counts
+// Taller than the window, so no edge shows when Finder adds or removes its path bar.
+let size = NSSize(width: 660, height: 480)
+let iconY: CGFloat = 195          // from the top, like Finder counts
 let appX: CGFloat = 175, folderX: CGFloat = 485
 
 func color(_ hex: Int, _ alpha: CGFloat = 1) -> NSColor {
@@ -40,7 +41,7 @@ func draw() {
     NSColor.white.setStroke()
     arrow.stroke()
 
-    text("Then open it from Applications or Spotlight.", size: 13, weight: .medium, color: color(0x16060B), top: 358)
+    text("Then open it from Applications or Spotlight.", size: 13, weight: .medium, color: color(0x16060B), top: 336)
 }
 
 // One picture at normal size and one at double size, for Retina screens.
