@@ -96,6 +96,21 @@ async fn player(app: AppHandle, action: String, value: Option<Value>) -> Answer<
     player_page::command(&app, &action, value.unwrap_or_default())
 }
 
+/// Tauri only sets the small icon in the title bar. Without the big one, the taskbar shows a blank default.
+#[cfg(windows)]
+fn set_taskbar_icon(window: windows_sys::Win32::Foundation::HWND) {
+    use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{LoadImageW, SendMessageW, ICON_BIG, IMAGE_ICON, LR_DEFAULTSIZE, WM_SETICON};
+    const APP_ICON: usize = 32512; // the number Tauri stores icons/icon.ico under
+    // SAFETY: `window` is our own open window, and the icon is never freed.
+    unsafe {
+        let icon = LoadImageW(GetModuleHandleW(std::ptr::null()), APP_ICON as *const u16, IMAGE_ICON, 0, 0, LR_DEFAULTSIZE);
+        if !icon.is_null() {
+            SendMessageW(window, WM_SETICON, ICON_BIG as usize, icon as isize);
+        }
+    }
+}
+
 fn main() {
     let http = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(20))
@@ -109,7 +124,13 @@ fn main() {
             open_page, load_more, all_tracks, search, suggestions, get_queue, queue_more,
             get_lyrics, like, is_liked, account, sign_in, sign_out, player
         ])
-        .setup(|app| Ok(player_page::create(app.handle())?))
+        .setup(|app| {
+            #[cfg(windows)]
+            if let Some(window) = app.get_webview_window("main") {
+                set_taskbar_icon(window.hwnd()?.0);
+            }
+            Ok(player_page::create(app.handle())?)
+        })
         .on_window_event(|window, event| {
             // The hidden player window would keep the app running after you close this one.
             if window.label() == "main" && matches!(event, WindowEvent::CloseRequested { .. }) {
