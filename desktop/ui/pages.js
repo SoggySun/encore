@@ -16,6 +16,8 @@ export function drawPage(page, container, { asLists = false } = {}) {
   if (page.kind === "artist") container.append(artistHeader(page));
   else if (page.title) container.append(el("h1", { text: page.title }));
 
+  if (page.chips?.length) container.append(el("div", { class: "chips" }, page.chips.map(chip)));
+
   if (!page.shelves.length) {
     container.append(message("Nothing here yet", "When there is something to show, it appears on this page."));
     return;
@@ -223,6 +225,12 @@ function row(item, play = () => open(item), number) {
 
 function mood(item) {
   return el("button", { class: "mood", text: item.title, onclick: () => open(item) });
+}
+
+/// A mood at the top of Home. A second click on the chosen one goes back to all music.
+function chip(item) {
+  return el("button", { class: "chip", text: item.title, "aria-pressed": String(item.selected),
+    onclick: () => (item.selected ? openPage("FEmusic_home") : openPage(item.browseId, item.params)) });
 }
 
 const names = (item) => item.artists.map((artist) => artist.name).join(", ");

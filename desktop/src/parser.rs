@@ -3,7 +3,7 @@
 //! The replies are deeply nested and change now and then, so nothing here fails:
 //! a part that is missing or unknown is left out.
 
-use crate::models::{Item, Link, Page, Queue, Shelf};
+use crate::models::{Chip, Item, Link, Page, Queue, Shelf};
 use serde_json::Value;
 
 /// Short ways to look inside a reply.
@@ -380,12 +380,24 @@ pub fn browse(j: &Value) -> Page {
     Page {
         kind: "browse",
         title: j["header"].as_object().and_then(|h| h.values().next()).and_then(|h| h.text("title")).unwrap_or_default(),
+        chips: j.find("chipCloudRenderer").list("chips").iter().filter_map(chip).collect(),
         shelves: sections(j).into_iter().filter_map(shelf).collect(),
         more: j.find("sectionListRenderer").string(MORE)
             .or_else(|| j.string("continuationContents.sectionListContinuation.continuations.0.nextContinuationData.continuation"))
             .or_else(|| library_list.iter().find_map(|l| l.string(MORE))),
         ..Page::default()
     }
+}
+
+fn chip(j: &Value) -> Option<Chip> {
+    let chip = &j["chipCloudChipRenderer"];
+    let target = chip.at("navigationEndpoint.browseEndpoint");
+    Some(Chip {
+        title: chip.text("text")?,
+        browse_id: target.string("browseId")?,
+        params: target.string("params"),
+        selected: chip["isSelected"] == true,
+    })
 }
 
 /// An album or playlist.
@@ -417,6 +429,7 @@ pub fn collection(j: &Value, browse_id: &str) -> Page {
     let radio = menu.map(|i| &i["menuNavigationItemRenderer"]).find(|i| i.at("icon.iconType") == "MIX");
     Page {
         kind: "collection",
+        chips: vec![],
         subtitle: [header.text("subtitle"), header.text("secondSubtitle")].into_iter().flatten().collect::<Vec<_>>().join(" • "),
         description: header.text("description.musicDescriptionShelfRenderer.description"),
         // The page's own ID comes first: the reply can also mention other albums.
@@ -575,6 +588,13 @@ mod tests {
             ]}},
         });
         assert_eq!(queue(&reply).tracks.len(), 1);
+    }
+
+    #[test]
+    fn reads_the_moods_on_home() {
+        let mood = json!({"text": {"runs": [{"text": "Relax"}]}, "navigationEndpoint": {"browseEndpoint": {"browseId": "FEmusic_home", "params": "x"}}});
+        let page = browse(&json!({"header": {"chipCloudRenderer": {"chips": [{"chipCloudChipRenderer": mood}, {"other": 1}]}}}));
+        assert_eq!(page.chips, [Chip { title: "Relax".into(), browse_id: "FEmusic_home".into(), params: Some("x".into()), selected: false }]);
     }
 
     #[test]

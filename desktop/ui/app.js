@@ -5,6 +5,8 @@ import { ask, call, el, icon, image, showMenu } from "./dom.js";
 import { drawPage, markPlaying, message, skeleton } from "./pages.js";
 import { playList, playPlaylist, playSong, startPlayer } from "./player.js";
 import { closeNowPlaying } from "./now-playing.js";
+import { settingsPage } from "./settings.js";
+import { startBackground } from "./background.js";
 
 // Name, icon and YouTube Music's ID of each page in the sidebar.
 const MUSIC = [
@@ -15,6 +17,7 @@ const MUSIC = [
   ["New Releases", "new", "FEmusic_new_releases"],
 ];
 const LIBRARY = [
+  ["Liked Music", "liked", "VLLM"],
   ["Playlists", "playlists", "FEmusic_liked_playlists"],
   ["Songs", "songs", "FEmusic_liked_videos"],
   ["Albums", "albums", "FEmusic_liked_albums"],
@@ -22,6 +25,8 @@ const LIBRARY = [
   ["History", "history", "FEmusic_history"],
 ];
 const isLibrary = (id) => LIBRARY.some((entry) => entry[2] === id);
+/// Not a page of YouTube Music: settings.js draws it.
+const SETTINGS = "settings";
 
 /// Pages kept for the back button.
 const MAX_HISTORY = 20;
@@ -86,6 +91,7 @@ function show(entry) {
     if (button.dataset.page === entry.browseId) button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");
   }
+  byId("open-settings").classList.toggle("on", entry.browseId === SETTINGS);
 }
 
 /// Gets a page and draws it into a new view.
@@ -95,8 +101,10 @@ async function load(entry) {
   const { browseId, params, query } = entry;
   let content;
   try {
-    if (isLibrary(browseId) && account === undefined) await refreshAccount();
-    if (isLibrary(browseId) && account === null) {
+    if ((isLibrary(browseId) || browseId === SETTINGS) && account === undefined) await refreshAccount();
+    if (browseId === SETTINGS) {
+      content = settingsPage(account);
+    } else if (isLibrary(browseId) && account === null) {
       content = message("Sign in to see your library",
         "Your playlists, songs, albums and artists from YouTube Music appear here.", "Sign in", () => call("sign_in"));
     } else {
@@ -123,7 +131,17 @@ function drawSidebar() {
     entries.map(([name, picture, browseId]) =>
       el("button", { "data-page": browseId, onclick: () => openPage(browseId) }, icon(picture), name)),
   ];
-  byId("sidebar").append(...group("Music", MUSIC).flat(), ...group("Library", LIBRARY).flat());
+  byId("sidebar").append(...group("Music", MUSIC).flat(), ...group("Library", LIBRARY).flat(), el("div", { id: "my-playlists" }));
+}
+
+/// Your own playlists, under the library. An extra: when they don't load, they are left out.
+async function drawPlaylists() {
+  const mine = accountRequest;
+  const page = account ? await ask("open_page", { browseId: "FEmusic_liked_playlists" }).catch(() => null) : null;
+  if (mine !== accountRequest) return; // signed in or out in the meantime
+  const lists = (page?.shelves || []).flatMap((shelf) => shelf.items).filter((item) => item.browseId?.startsWith("VL") && item.browseId !== "VLLM");
+  byId("my-playlists").replaceChildren(...(lists.length ? [el("h2", { text: "Playlists" })] : []), ...lists.map((item) =>
+    el("button", { "data-page": item.browseId, title: item.title, onclick: () => openPage(item.browseId) }, image(item.image, 24), el("span", { text: item.title }))));
 }
 
 // ---- Search ----
@@ -259,14 +277,17 @@ async function refreshAccount() {
   account = answer;
   const button = byId("account");
   button.className = account ? "signed-in" : "pill";
-  button.replaceChildren(...(account ? [image(account.image, 28), el("span", { text: account.name })] : ["Sign in"]));
+  button.title = account?.name || "";
+  button.setAttribute("aria-label", account ? `Account: ${account.name}` : "Sign in");
+  button.replaceChildren(account ? image(account.image, 32) : "Sign in");
+  drawPlaylists();
 }
 
 function startAccount() {
   byId("account").onclick = (event) => {
     if (!account) return call("sign_in");
     const place = event.currentTarget.getBoundingClientRect();
-    showMenu(place.left, place.bottom + 6, [["Sign out", () => call("sign_out")]]);
+    showMenu(place.left, place.bottom + 6, [["Settings", () => openPage(SETTINGS)], ["Sign out", () => call("sign_out")]]);
   };
   window.__TAURI__.event.listen("account-changed", async () => {
     await refreshAccount();
@@ -284,6 +305,8 @@ document.addEventListener("keydown", (event) => {
     closeNowPlaying();
     field.focus();
     field.select();
+  } else if ((event.ctrlKey || event.metaKey) && event.key === ",") {
+    openPage(SETTINGS);
   } else if (event.altKey && event.key === "ArrowLeft") {
     moveTo(position - 1);
   } else if (event.altKey && event.key === "ArrowRight") {
@@ -300,9 +323,12 @@ byId("back").append(icon("back"));
 byId("back").onclick = () => moveTo(position - 1);
 byId("forward").append(icon("forward"));
 byId("forward").onclick = () => moveTo(position + 1);
+byId("open-settings").append(icon("settings"));
+byId("open-settings").onclick = () => openPage(SETTINGS);
 drawSidebar();
 startSearch();
 startAccount();
 refreshAccount();
 startPlayer();
+startBackground();
 openPage("FEmusic_home");

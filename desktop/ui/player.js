@@ -4,6 +4,7 @@
 // it plays. Rust passes on what the player reports, as "player" events (see hear() below).
 
 import { ask, call, el, icon, image, time, toast } from "./dom.js";
+import { settings } from "./settings.js";
 import { startNowPlaying, toggleNowPlaying, toggleQueue, closeNowPlaying, drawPosition } from "./now-playing.js";
 
 /// What is playing now. Other files may read this, but only this file changes it.
@@ -223,6 +224,8 @@ export function toggleRepeat() {
 /// Gets more songs for the end of the queue. If that's already happening, waits for it.
 function fetchMore() {
   if (fetching) return fetching;
+  // Only what is left of the playlist itself, when similar songs are turned off.
+  if (!moreToken && !settings.keepPlaying) return Promise.resolve();
   const request = playNumber;
   const last = player.queue.at(-1);
   const answer = moreToken
@@ -514,7 +517,7 @@ function save() {
   // At most 200 songs, from a little before the current one.
   const from = Math.max(0, Math.min(player.index - 50, player.queue.length - 200));
   const queue = player.queue.slice(from, from + 200);
-  localStorage.setItem("queue", JSON.stringify({ queue, index: player.index - from, repeat: player.repeat }));
+  localStorage.setItem("queue", JSON.stringify(settings.rememberQueue ? { queue, index: player.index - from, repeat: player.repeat } : null));
   savePosition();
 }
 

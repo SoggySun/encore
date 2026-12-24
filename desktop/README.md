@@ -3,7 +3,8 @@
 A YouTube Music player written in Rust (with [Tauri](https://tauri.app)) and plain HTML, CSS and JavaScript.
 It is a port of the Mac app in this repository. It is unofficial and not affiliated with Google or YouTube.
 
-**Status:** an early version. It has only been run on macOS so far. It is **not yet tested on Windows or Linux**.
+**Status:** an early version. It installs, opens and browses on Windows and Ubuntu test machines, where its sound and media keys
+work too. YouTube blocks those machines, so playing real songs has only been checked on a Mac.
 
 ## What it can do
 
@@ -12,6 +13,7 @@ It is a port of the Mac app in this repository. It is unofficial and not affilia
 - Queue, shuffle, repeat, and radio from a song
 - Full-screen player with timed lyrics
 - Sign in to your YouTube Music account, like songs, use your media keys
+- Settings for the accent colour, the background, panels, cover size, lyrics and playback
 
 Only the Mac app has: crossfade, sleep timer, mini player, widgets, uploads, extensions, music videos,
 moving covers, auto-update and editing playlists.
@@ -64,6 +66,8 @@ GitHub also builds them: open the repository's Actions tab, pick "desktop", and 
 | Look of the player bar, queue and full-screen player | `ui/player.css` |
 | Sidebar, search, account, moving between pages | `ui/app.js` |
 | How a page of songs and albums is drawn | `ui/pages.js` |
+| Settings: what there is, and the page itself | `ui/settings.js` |
+| The moving colours behind the window | `ui/background.js` |
 | Icons and small shared helpers | `ui/dom.js` |
 | Queue, shuffle, repeat, player bar buttons | `ui/player.js` |
 | Full-screen cover, lyrics view, queue panel | `ui/now-playing.js` |

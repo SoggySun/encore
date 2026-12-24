@@ -113,7 +113,10 @@ fn heard(app: &AppHandle, answer: &str) {
 
     let mut player = latest.player.lock().unwrap();
     let has_events = news["events"].as_array().is_some_and(|e| !e.is_empty());
-    if has_events || *player != news["player"] {
+    // A song YouTube refuses reports the same thing for ever, and the interface acts on it
+    // only after a few seconds. So that one is repeated.
+    let is_refused = news["player"]["problem"].is_string();
+    if has_events || is_refused || *player != news["player"] {
         *player = news["player"].clone();
         let _ = app.emit_to("main", "player", json!({ "player": news["player"], "events": news["events"] }));
     }

@@ -45,6 +45,16 @@ pub struct Shelf {
     pub more_params: Option<String>,
 }
 
+/// A mood button at the top of Home, such as "Relax".
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Chip {
+    pub title: String,
+    pub browse_id: String,
+    pub params: Option<String>,
+    pub selected: bool,
+}
+
 /// A page: Home, an album, a playlist, an artist, search results…
 #[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -56,6 +66,7 @@ pub struct Page {
     pub description: Option<String>,
     pub image: Option<String>,
     pub artists: Vec<Link>,
+    pub chips: Vec<Chip>,
     pub shelves: Vec<Shelf>,
     /// The songs of an album or playlist.
     pub tracks: Vec<Item>,

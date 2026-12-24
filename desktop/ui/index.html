@@ -8,10 +8,14 @@
   <link rel="stylesheet" href="player.css">
 </head>
 <body>
+  <!-- Colours from the cover, drawn by background.js -->
+  <div id="background" aria-hidden="true"></div>
+
   <!-- Filled by app.js -->
   <nav id="sidebar" aria-label="Main"></nav>
 
   <header id="top-bar">
+    <div id="brand"><img src="logo.png" alt="">Encore</div>
     <button id="back" class="round" aria-label="Back" title="Back (Alt+Left)"></button>
     <button id="forward" class="round" aria-label="Forward" title="Forward (Alt+Right)"></button>
     <div id="search">
@@ -20,7 +24,10 @@
         autocomplete="off" spellcheck="false">
       <div id="suggestions" role="listbox" aria-label="Suggestions" hidden></div>
     </div>
-    <button id="account"></button>
+    <div id="top-tools">
+      <button id="open-settings" class="round" aria-label="Settings" title="Settings (Ctrl+,)"></button>
+      <button id="account"></button>
+    </div>
   </header>
 
   <!-- The open page, drawn by pages.js -->

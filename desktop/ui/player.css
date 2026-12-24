@@ -13,7 +13,7 @@
 .player-link:hover { text-decoration: underline; }
 
 /* A song without a picture shows the plain box, not the browser's outline. */
-:is(.bar-cover, .np-back, .np-cover, .queue-song) img:not([src]) { visibility: hidden; }
+:is(.bar-cover, .np-cover, .queue-song) img:not([src]) { visibility: hidden; }
 
 /* --filled is set by fillSlider() in player.js. The slider is taller than it looks, so it's easy to grab. */
 .slider { --filled: 0%; appearance: none; -webkit-appearance: none; min-width: 0; width: 100%; height: 20px; margin: 0; background: none; cursor: pointer; border-radius: 6px; }
@@ -23,12 +23,11 @@
 
 /* ---- The bar ---- */
 
-#player-bar { position: relative; z-index: 30; display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 460px) minmax(0, 1fr); align-items: center; gap: 24px; padding: 0 18px; background: #19171b; border-top: 1px solid var(--panel); transition: background-color .2s; }
-/* Over Now Playing the bar is see-through, so the colours of the cover continue below it. */
-body:has(#now-playing:not([hidden], .closing)) #player-bar { background: rgba(20, 18, 22, .45); }
+/* It floats over the page, which scrolls on below it. */
+#player-bar { position: fixed; left: var(--gap); right: var(--gap); bottom: var(--gap); height: calc(var(--bar-height) - 2 * var(--gap)); z-index: 30; display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 460px) minmax(0, 1fr); align-items: center; gap: 24px; padding: 0 18px; border-radius: 20px; background: var(--glass-over); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); box-shadow: var(--edge-light), 0 10px 34px rgba(0, 0, 0, .3); }
 
 .bar-song { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.bar-cover { width: 56px; height: 56px; flex: none; border-radius: 8px; overflow: hidden; background: var(--hover); }
+.bar-cover { width: 52px; height: 52px; flex: none; border-radius: 9px; overflow: hidden; background: var(--hover); }
 .bar-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .bar-names { min-width: 0; }
 .bar-title, .bar-artist { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -54,15 +53,14 @@ body:has(#now-playing:not([hidden], .closing)) #player-bar { background: rgba(20
 
 /* ---- Now Playing ---- */
 
-#now-playing { position: fixed; inset: 0; z-index: 20; overflow: hidden; background: #1b191d; animation: np-open .28s cubic-bezier(.2, .8, .2, 1); }
+#now-playing { position: fixed; inset: 0; z-index: 20; overflow: hidden; animation: np-open .28s cubic-bezier(.2, .8, .2, 1); }
 #now-playing.closing { animation: np-close .22s ease-in forwards; }
 @keyframes np-open { from { opacity: 0; transform: translateY(40px); } }
 @keyframes np-close { to { opacity: 0; transform: translateY(40px); } }
 
-/* One small copy of the cover, blurred once. It never moves, so it costs nothing. */
-.np-back { position: absolute; inset: -80px; }
-.np-back img { width: 100%; height: 100%; object-fit: cover; filter: blur(60px) saturate(1.3); }
-.np-back::after { content: ""; position: absolute; inset: 0; background: rgba(0, 0, 0, .42); }
+/* The app fades out, so only the coloured background is left behind the cover and the lyrics. */
+#sidebar, #top-bar, #page { transition: opacity .22s, visibility .22s; }
+body:has(#now-playing:not([hidden], .closing)) :is(#sidebar, #top-bar, #page) { opacity: 0; visibility: hidden; }
 
 .np-down { position: absolute; z-index: 1; top: 16px; left: 18px; background: rgba(0, 0, 0, .28); }
 .np-content { position: absolute; inset: 0 0 var(--bar-height); display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 6vw; padding: 0 6vw; }
@@ -81,17 +79,24 @@ body:has(#now-playing:not([hidden], .closing)) #player-bar { background: rgba(20
 .np-lyrics.loading::before { content: ""; position: absolute; left: 12px; top: 45%; width: 26px; height: 26px; border: 3px solid var(--faint); border-top-color: #fff; border-radius: 50%; animation: np-turn .8s linear infinite; }
 @keyframes np-turn { to { transform: rotate(1turn); } }
 
-.np-line { display: block; width: 100%; margin-bottom: 1.1em; font-size: clamp(22px, 2.5vw, 34px); font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; white-space: pre-wrap; opacity: .38; transform: scale(.96); transform-origin: 0 50%; transition: opacity .4s, transform .3s; }
+.np-line { display: block; width: 100%; margin-bottom: 1.1em; font-size: calc(clamp(22px, 2.5vw, 34px) * var(--lyrics, 1)); font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; white-space: pre-wrap; opacity: .38; transform: scale(.96); transform-origin: 0 50%; transition: opacity .4s, transform .3s; }
 .np-line:hover { opacity: .7; }
 .np-line.active { opacity: 1; transform: none; }
 /* --sung goes from 0 to 1 while the word is sung (see fillWords in now-playing.js). */
 .np-line.active .np-word { --sung: 0; color: transparent; background: linear-gradient(to right, #fff calc(var(--sung) * 112% - 12%), rgba(255, 255, 255, .38) calc(var(--sung) * 112%)); -webkit-background-clip: text; background-clip: text; }
 
+[data-lyrics-size=small] { --lyrics: .8; }
+[data-lyrics-size=large] { --lyrics: 1.25; }
+[data-lyrics-align=center] .np-lyrics { text-align: center; }
+[data-lyrics-align=center] .np-line { text-align: center; transform-origin: 50% 50%; }
+[data-lyrics-align=center] .np-break { justify-content: center; }
+[data-lyrics-words=false] .np-line.active .np-word { color: inherit; background: none; }
+
 .np-break { display: flex; gap: 10px; padding: 8px 0; }
 .np-break:not(.active) { opacity: 0; }
 .np-dot { width: 13px; height: 13px; border-radius: 50%; background: #fff; }
 
-.np-plain { font-size: 21px; font-weight: 600; line-height: 1.55; white-space: pre-wrap; color: rgba(255, 255, 255, .86); user-select: text; -webkit-user-select: text; }
+.np-plain { font-size: calc(21px * var(--lyrics, 1)); font-weight: 600; line-height: 1.55; white-space: pre-wrap; color: rgba(255, 255, 255, .86); user-select: text; -webkit-user-select: text; }
 .np-source { margin-top: 30px; font-size: 11px; color: var(--faint); }
 .np-message { padding-top: 20vh; font-size: 20px; font-weight: 600; color: var(--dim); }
 
@@ -107,7 +112,7 @@ body:has(#now-playing:not([hidden], .closing)) #player-bar { background: rgba(20
 
 /* ---- The queue panel ---- */
 
-#queue-panel { position: fixed; z-index: 25; top: 12px; right: 12px; bottom: calc(var(--bar-height) + 12px); width: min(360px, 100vw - 24px); display: flex; flex-direction: column; border-radius: 16px; border: 1px solid var(--hover); background: #1f1c22; box-shadow: 0 16px 50px rgba(0, 0, 0, .5); overflow: hidden; animation: queue-open .22s cubic-bezier(.2, .8, .2, 1); }
+#queue-panel { position: fixed; z-index: 25; top: var(--top); right: var(--gap); bottom: var(--bar-height); width: min(360px, 100vw - 2 * var(--gap)); display: flex; flex-direction: column; border-radius: 18px; background: var(--glass-over); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); box-shadow: var(--edge-light), 0 16px 50px rgba(0, 0, 0, .4); overflow: hidden; animation: queue-open .22s cubic-bezier(.2, .8, .2, 1); }
 #queue-panel.closing { animation: queue-close .22s ease-in forwards; }
 @keyframes queue-open { from { opacity: 0; transform: translateX(30px); } }
 @keyframes queue-close { to { opacity: 0; transform: translateX(30px); } }

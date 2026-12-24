@@ -102,7 +102,6 @@ let youScrolledAt = 0;
 let frame = 0;
 
 function buildScreen() {
-  parts.back = el("div", { class: "np-back" });
   parts.cover = el("div", { class: "np-cover" });
   parts.title = el("h2", { class: "np-title" });
   parts.artist = el("div", { class: "np-artist" });
@@ -110,7 +109,7 @@ function buildScreen() {
   parts.lyrics = el("div", { class: "np-lyrics", tabindex: "-1" });
   parts.down = iconButton("down", "Close Now Playing", closeNowPlaying, "np-down");
   screen.setAttribute("aria-label", "Now Playing");
-  screen.append(parts.back, parts.down, el("div", { class: "np-content" },
+  screen.append(parts.down, el("div", { class: "np-content" },
     el("div", { class: "np-song" }, parts.cover, parts.title, parts.artist, parts.album),
     parts.lyrics));
   // When you scroll the lyrics yourself, they wait a few seconds before following again.
@@ -125,7 +124,6 @@ function drawScreen() {
   const key = `${song.videoId} ${song.album?.browseId}`;
   if (key !== drawnSong) {
     drawnSong = key;
-    parts.back.replaceChildren(image(song.image, 60));
     parts.cover.replaceChildren(image(song.image, 544));
     parts.title.textContent = song.title;
     parts.artist.replaceChildren(...artistLinks(song).filter(Boolean));

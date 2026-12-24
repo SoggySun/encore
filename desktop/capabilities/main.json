@@ -2,5 +2,5 @@
   "identifier": "main",
   "description": "What Encore's own window may do. The YouTube Music window is left out on purpose: it gets no access to the app.",
   "windows": ["main"],
-  "permissions": ["core:event:default"]
+  "permissions": ["core:event:default", "core:app:allow-version"]
 }
