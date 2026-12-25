@@ -28,7 +28,10 @@
   <a href="docs/ARCHITECTURE.md">Architecture</a>
 </p>
 
-https://github.com/user-attachments/assets/ad9ed2b3-3770-4d98-b6e7-bf348c194970
+<p align="center">
+  <a href="docs/media/encore-1.4.mp4"><img src="docs/media/encore-1.4.webp" width="880" alt="One song playing on while Encore changes through its ten designs"></a><br>
+  <sub><a href="docs/media/encore-1.4.mp4">Watch it with sound</a> (25 seconds). The music is our own version of the traditional song "Bella ciao".</sub>
+</p>
 
 > [!NOTE]
 > Encore is an independent, unofficial project. It isn't affiliated with Google, YouTube or Apple. You sign in with your own YouTube Music account, and Premium works as usual (no ads, higher-quality audio).
