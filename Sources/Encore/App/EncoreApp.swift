@@ -2,7 +2,6 @@ import SwiftUI
 import AppKit
 import WebKit
 
-@main
 struct EncoreApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var player = PlayerController.shared
@@ -17,6 +16,7 @@ struct EncoreApp: App {
                 .environmentObject(model)
                 .environmentObject(player.clock)
                 .modifier(WindowMinimum())
+                .environment(\.look, prefs.look)
                 .preferredColorScheme(prefs.colorScheme)
                 .tint(prefs.accentColor)
                 .accentColor(prefs.accentColor)

@@ -8,8 +8,16 @@ struct SignInPrompt: View {
     @EnvironmentObject var model: AppModel
     @State private var shown = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.look) private var look
 
     var body: some View {
+        if look.isClassic { classic } else {
+            ThemedWelcome(signIn: { model.showSignIn = true }, later: { withAnimation(.easeIn(duration: 0.2)) { model.signedIn = nil } })
+                .contentShape(Rectangle()).transition(.opacity.animation(.easeIn(duration: 0.2)))
+        }
+    }
+
+    private var classic: some View {
         GeometryReader { geo in
             let narrow = geo.size.width < 620
             ZStack(alignment: .bottomLeading) {

@@ -263,6 +263,20 @@ struct ErrorView: View {
 }
 
 /// Generic async page loader with retry.
+/// The last pages you opened, so opening one again shows it at once while a fresh copy loads.
+@MainActor
+enum KeptPages {
+    private static var pages: [(id: String, page: Any)] = []
+    /// Signed in or not, the same page can differ.
+    private static func key(_ id: String) -> String { "\(AppModel.shared.signedIn == true)|\(id)" }
+    static func find<T>(_ id: String) -> T? { pages.first { $0.id == key(id) }?.page as? T }
+    static func keep(_ id: String, _ page: Any) {
+        pages.removeAll { $0.id == key(id) }
+        pages.append((key(id), page))
+        if pages.count > 20 { pages.removeFirst() }
+    }
+}
+
 struct AsyncPage<T, Content: View>: View {
     let id: String
     let load: () async throws -> T
@@ -278,7 +292,8 @@ struct AsyncPage<T, Content: View>: View {
             else { LoadingView() }
         }
         .task(id: "\(id)#\(reloadToken)") {
-            do { let v = try await load(); value = v; error = nil }
+            if value == nil { value = KeptPages.find(id) }
+            do { let v = try await load(); value = v; error = nil; KeptPages.keep(id, v) }
             catch is CancellationError {}
             catch { if value == nil { self.error = error.localizedDescription } }
         }

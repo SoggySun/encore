@@ -30,6 +30,8 @@ struct FeedView: View {
     var onNearEnd: () -> Void = {}
     var onPull: (CGFloat) -> Void = { _ in }
 
+    /// New each time the page hands over its rows. A row is only drawn again when this changes, not when a neighbour is built.
+    private let stamp = UUID()
     @StateObject private var model = FeedModel()
 
     var body: some View {
@@ -38,7 +40,7 @@ struct FeedView: View {
                 ForEach(rows) { row in
                     Group {
                         if model.built.contains(row.id) {
-                            row.content()
+                            FeedRowHost(row: row, stamp: stamp).equatable()
                                 .fixedSize(horizontal: false, vertical: true)
                                 .modifier(FeedHeightReporter(id: row.id, model: model))
                         } else {
@@ -67,6 +69,13 @@ struct FeedView: View {
         model.canLoadMore = canLoadMore
         model.setRows(rows.map { FeedModel.Meta(id: $0.id, estimate: $0.estimate, spacing: $0.spacing) })
     }
+}
+
+private struct FeedRowHost: View, Equatable {
+    let row: FeedRow
+    let stamp: UUID
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.stamp == b.stamp && a.row.id == b.row.id }
+    var body: some View { row.content() }
 }
 
 private struct FeedHeightsKey: PreferenceKey {

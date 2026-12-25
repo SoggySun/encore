@@ -41,7 +41,11 @@ struct MediaItem: Identifiable, Hashable, Codable, Sendable {
     var tileColor: UInt32?
 
     var artistLine: String {
-        artists.isEmpty ? subtitle : artists.map(\.name).joined(separator: ", ")
+        if !artists.isEmpty { return artists.map(\.name).joined(separator: ", ") }
+        // "Song • 4:45 • 109M plays": the row says already that it's a song, and how long it is.
+        guard kind == .song || kind == .video else { return subtitle }
+        return subtitle.components(separatedBy: " • ")
+            .filter { !["Song", "Video"].contains($0) && $0 != duration.map { formatTime($0) } }.joined(separator: " • ")
     }
 
     var shareURL: URL? {
@@ -126,6 +130,8 @@ struct ArtistPage: Sendable {
     var description: String?
     var thumbnail: URL?
     var subscribers: String?
+    /// "7.24M subscribers". YouTube sometimes sends the number alone.
+    var subscribersText: String? { subscribers.map { $0.localizedCaseInsensitiveContains("subscriber") ? $0 : $0 + " subscribers" } }
     var channelId: String?
     var isSubscribed: Bool
     var shufflePlaylistId: String?

@@ -38,6 +38,10 @@ final class LyricsService: ObservableObject {
     private var lookup: Task<Void, Never>?
     private var cache: [String: Lyrics] = [:]
 
+    #if DEBUG
+    func pretend(_ l: Lyrics) { state = .loaded(l) }
+    #endif
+
     private var source: Prefs.LyricsSource { Prefs.shared.lyricsSource }
 
     /// Forget cached lyrics (e.g. after changing the lyrics source).

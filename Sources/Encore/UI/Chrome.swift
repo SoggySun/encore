@@ -340,6 +340,7 @@ struct PillMenu<Value: Hashable>: View {
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
+        .orThemed { _ in ThemedMenu(chosen: $selection, options: options) }
     }
 }
 
@@ -350,8 +351,15 @@ struct LaunchScreen: View {
     @State private var glow = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let pink = Color(red: 1, green: 0.27, blue: 0.47)
+    @Environment(\.look) private var look
 
     var body: some View {
+        if look.isClassic { classic } else {
+            ThemedLaunch().contentShape(Rectangle()).onTapGesture {}.accessibilityElement(children: .ignore).accessibilityLabel("Encore is starting")
+        }
+    }
+
+    private var classic: some View {
         ZStack {
             Color(nsColor: .windowBackgroundColor).ignoresSafeArea()
             Color.black.opacity(0.35).ignoresSafeArea()

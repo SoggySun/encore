@@ -25,8 +25,16 @@ Everything is in `Sources/Encore`. `UI/` is what you see, `Core/` is what happen
 | The accent colours | `Core/Prefs.swift` | `static let accents` |
 | Which settings are on by default | `Core/Prefs.swift` | `init` |
 | How fast panels and menus move | `UI/Theme.swift` | `enum Motion` |
+| A theme's name, colours or letters | `UI/Themes/AppTheme.swift` | `AppTheme`, `ThemePalette` |
+| One theme's pages, player and small windows | `UI/Themes/Designs/`, one file per theme | `home`, `album`, `playing`, `strip` … |
+| What themes share: song rows, buttons, sliders | `UI/Themes/Kit.swift` | |
+| The slim sidebar of the themes | `UI/Themes/ThemedChrome.swift` | `SlimSidebar` |
+| The pill beside the window buttons (hide sidebar, back, forward) | `UI/Themes/ThemedChrome.swift` | `WindowPill` |
+| How the sidebar's menus open and close | `UI/Themes/HoverMenu.swift` | `HoverMenu` (`wait`, `rest`) |
+| How clear the player's glass is | `UI/Themes/LiquidGlass.swift` | `tint` |
+| The theme everyone starts with | `Core/Prefs.swift` | `.headliner` |
 | The look of glass panels and buttons | `UI/Theme.swift` | `GlassPanel`, `CapsuleButtonStyle` |
-| The app icon | `App/IconArt.swift` | `ticketColors`; then delete `Resources/AppIcon.icns` and build |
+| The app icon | `App/IconArt.swift` | `colors`; then delete `Resources/AppIcon.icns` and build |
 | The moving background | `UI/AmbientBackground.swift` | `AmbientLayerView` |
 | The sidebar | `UI/Sidebar.swift` | `SidebarView` |
 | The bar at the top | `UI/Chrome.swift` | |
@@ -93,5 +101,5 @@ These parts look odd for a reason. Read their comments first, and change one thi
 
 - `Core/PlayerScript.swift` and `Core/WebBridge.swift`: they depend on how YouTube's page works.
 - `Core/Parser.swift`: it depends on the shape of YouTube's answers. If a page suddenly shows nothing, the cause is usually here.
-- `UI/KaraokeLayer.swift`, `UI/Feed.swift`, `UI/CoverMotion.swift`: written for speed. An endless SwiftUI animation (`.repeatForever`, `TimelineView`) keeps redrawing the window and uses a lot of power, so endless motion here uses Core Animation.
+- `UI/KaraokeLayer.swift`, `UI/Feed.swift`, `UI/CoverMotion.swift`, `GlidingKnob` in `UI/Themes/PlayerParts.swift`: written for speed. An endless SwiftUI animation (`.repeatForever`, `TimelineView`) keeps redrawing the window and uses a lot of power, so endless motion here uses Core Animation.
 - `Core/Updater.swift` and `Sources/EncoreUpdater`: a mistake here can leave people unable to update.

@@ -8,8 +8,19 @@ import UniformTypeIdentifiers
 struct SettingsCard<Content: View>: View {
     let title: String
     @ViewBuilder let content: () -> Content
+    @Environment(\.look) private var look
     init(_ title: String, @ViewBuilder content: @escaping () -> Content) { self.title = title; self.content = content }
     var body: some View {
+        if look.isClassic { classic } else {
+            VStack(alignment: .leading, spacing: 0) {
+                // The page is already called this.
+                if title != AppModel.shared.settingsSection.rawValue { Text(title).letters(17, .bold).padding(.bottom, 12).accessibilityAddTraits(.isHeader) }
+                content()
+            }
+            .buttonStyle(CapsuleButtonStyle(prominent: false))
+        }
+    }
+    private var classic: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(title)
                 .font(.system(size: 13, weight: .semibold))
@@ -26,11 +37,13 @@ struct SettingsRow<Control: View>: View {
     let label: String
     let detail: String?
     @ViewBuilder let control: () -> Control
+    @Environment(\.look) private var look
     init(_ label: String, detail: String? = nil, @ViewBuilder control: @escaping () -> Control) {
         let d = detail ?? SettingsHelp.text[label]
         self.label = label; self.detail = (d?.isEmpty ?? true) ? nil : d; self.control = control
     }
-    var body: some View {
+    var body: some View { if look.isClassic { classic } else { ThemedRow(label: label, detail: detail) { control().labelsHidden() } } }
+    private var classic: some View {
         HStack(alignment: .center, spacing: 16) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(label).font(.system(size: 13, weight: .medium))
@@ -48,11 +61,14 @@ struct SettingsToggle: View {
     let label: String
     let detail: String?
     @Binding var isOn: Bool
+    @Environment(\.look) private var look
     init(_ label: String, _ isOn: Binding<Bool>, detail: String? = nil) {
         self.label = label; self._isOn = isOn; self.detail = detail ?? SettingsHelp.text[label]
     }
     var body: some View {
-        SettingsRow(label, detail: detail) { Toggle("", isOn: $isOn).toggleStyle(.switch) }
+        SettingsRow(label, detail: detail) {
+            if look.isClassic { Toggle("", isOn: $isOn).toggleStyle(.switch) } else { Toggle(label, isOn: $isOn).toggleStyle(ThemedSwitch()) }
+        }
     }
 }
 
@@ -91,7 +107,10 @@ enum SettingsHelp {
 struct SettingsNote: View {
     let text: String
     init(_ text: String) { self.text = text }
-    var body: some View { Text(text).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.vertical, 10) }
+    var body: some View {
+        Text(text).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.vertical, 10)
+            .orThemed { _ in Text(text).letters(13).opacity(0.8).fixedSize(horizontal: false, vertical: true).padding(.vertical, 10) }
+    }
 }
 
 
@@ -107,6 +126,10 @@ struct HexField: View {
             .padding(.horizontal, 10).padding(.vertical, 5)
             .background(Capsule().fill(Color.primary.opacity(0.09)))
             .overlay(Capsule().strokeBorder(Color(hex: text) == nil && !text.isEmpty ? Color.red.opacity(0.7) : .white.opacity(0.1), lineWidth: 0.8))
+            .orThemed { _ in
+                TextField("#RRGGBB", text: $text).modifier(ThemedField(width: 108))
+                    .overlay(Capsule().strokeBorder(Color(hex: text) == nil && !text.isEmpty ? Color.red.opacity(0.7) : .clear, lineWidth: 1.5))
+            }
             .onAppear { text = hex }
             .onChange(of: hex) { text = hex }
             .onSubmit { hex = text }
@@ -117,10 +140,11 @@ struct HexField: View {
 /// Buttons laid out in a row with consistent spacing (never stacked tight).
 struct ButtonRow<Content: View>: View {
     @ViewBuilder let content: () -> Content
+    @Environment(\.look) private var look
     var body: some View {
-        HStack(spacing: 12) { content() }
+        HStack(spacing: look.isClassic ? 12 : 8) { content() }
             .buttonStyle(CapsuleButtonStyle(prominent: false))
-            .controlSize(.large)
+            .controlSize(look.isClassic ? .large : .regular)
             .padding(.vertical, 14)
     }
 }

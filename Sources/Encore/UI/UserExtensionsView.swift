@@ -27,6 +27,7 @@ struct UserExtensionsSettings: View {
                     Button(role: .destructive) { store.items.removeAll { $0.id == ext.id } } label: { Image(systemName: "trash") }
                         .help("Remove")
                     Toggle("", isOn: $ext.enabled).toggleStyle(.switch).labelsHidden()
+                        .orThemed { _ in Toggle(ext.name, isOn: $ext.enabled).toggleStyle(ThemedSwitch()) }
                 }
                 .padding(.vertical, 8)
             }

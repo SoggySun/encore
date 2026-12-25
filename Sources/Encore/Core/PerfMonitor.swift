@@ -32,14 +32,44 @@ final class PerfMonitor: NSObject {
         DistributedNotificationCenter.default().addObserver(forName: .init("local.ytmusicmac.perf.toggleSidebar"),
                                                             object: nil, queue: .main) { _ in
             MainActor.assumeIsolated {
-                self.log("toggle sidebar")
-                self.animStart = CACurrentMediaTime(); self.animFrames = 0; self.animHitches = 0; self.animWorst = 0
-                withAnimation(Motion.panel) { AppModel.shared.sidebarVisible.toggle() }
+                self.measure("toggle sidebar") { withAnimation(Motion.panel) { AppModel.shared.sidebarVisible.toggle() } }
             }
+        }
+        // The same for opening things. The message says what: explore, library, home, playlist:<id>, theme:<name>, player, lyrics, queue or close.
+        DistributedNotificationCenter.default().addObserver(forName: .init("local.ytmusicmac.perf.open"),
+                                                            object: nil, queue: .main) { note in
+            let what = note.object as? String ?? ""
+            MainActor.assumeIsolated { self.open(what) }
         }
         DistributedNotificationCenter.default().addObserver(forName: .init("local.ytmusicmac.perf.scrollTest"),
                                                             object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { self.startScrollTest() }
+        }
+    }
+
+    /// Does something, and counts the frames of the 0.7 s after it.
+    private func measure(_ name: String, _ action: () -> Void) {
+        log(name)
+        animStart = CACurrentMediaTime(); animFrames = 0; animHitches = 0; animWorst = 0
+        action()
+    }
+
+    private func open(_ what: String) {
+        let model = AppModel.shared, screen = PlayerScreen.shared
+        measure("open \(what)") {
+            switch what {
+            case "play": if !PlayerController.shared.muted { PlayerController.shared.toggleMute() }; PlayerController.shared.resume()   // without a sound
+            case "home": model.goHome()
+            case "explore": model.selection = .explore
+            case "library": model.selection = .libraryHome
+            case "player": withAnimation(.spring(duration: 0.45)) { model.showNowPlaying = true }
+            case "lyrics": screen.toggle(.lyrics)
+            case "queue": screen.toggle(.queue)
+            case "close": withAnimation(.spring(duration: 0.45)) { model.showNowPlaying = false }
+            default:
+                if what.hasPrefix("playlist:") { model.push(.collection(String(what.dropFirst(9)))) }
+                if what.hasPrefix("theme:"), let theme = AppTheme(rawValue: String(what.dropFirst(6))) { Prefs.shared.theme = theme }
+            }
         }
     }
 
@@ -91,7 +121,7 @@ final class PerfMonitor: NSObject {
         let now = l.timestamp
         defer { last = now }
         // perfLogAll: measure every frame (e.g. panel animations), not just scrolling.
-        guard last > 0, ScrollActivity.isScrolling || logAll else { return }
+        guard last > 0, ScrollActivity.isScrolling || logAll || animStart > 0 else { return }
         let dt = now - last
         frames += 1
         if dt > expected * 1.6 { hitches += 1 }

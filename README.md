@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>YouTube Music, made for the Mac.</b><br>
-  A native SwiftUI client with word-by-word synced lyrics, a lock screen player, widgets and Liquid Glass.<br>
+  A native SwiftUI client with ten designs to choose from, word-by-word synced lyrics, a lock screen player and Liquid Glass.<br>
   There's an early version for Windows and Linux too.
 </p>
 
@@ -33,6 +33,14 @@ https://github.com/user-attachments/assets/ad9ed2b3-3770-4d98-b6e7-bf348c194970
 > [!NOTE]
 > Encore is an independent, unofficial project. It isn't affiliated with Google, YouTube or Apple. You sign in with your own YouTube Music account, and Premium works as usual (no ads, higher-quality audio).
 
+## Ten designs, one app
+
+A theme in Encore isn't a colour swap. Each one is its own Home, album page, player, lyrics screen and mini player, in light and dark. Pick one in **Settings → Appearance**, or go back to the look before 1.4 with **Use the Classic look**.
+
+![All ten designs, in dark and light](docs/screenshots/themes.jpg)
+
+<sub>Left to right, top to bottom: Headliner, Setlist, Accordion, Flyer, Vinyl, Mixtape, Sticker, Bubble (its player), Backstage and Sampler.</sub>
+
 ## Features
 
 **Find and play**
@@ -44,7 +52,7 @@ https://github.com/user-attachments/assets/ad9ed2b3-3770-4d98-b6e7-bf348c194970
 - Crossfade up to 12 s that leaves albums gapless, a sleep timer and playback speed.
 
 **Now Playing**
-- A full-window player whose background is painted from the cover, with **animated covers** and Song/Video switching.
+- A full-window player in the style of your theme: a turntable, a cassette, a backstage pass. It has **animated covers** and Song/Video switching.
 - **Lyrics that follow the singer.** Each word fills as it's sung, waits through pauses, and glows on long notes. Choose the style, size and alignment, or click a line to jump to it.
 - Timings come from Better Lyrics, KuGou, NetEase and LRCLIB, with YouTube Music's own lyrics as the fallback.
 
@@ -54,9 +62,10 @@ https://github.com/user-attachments/assets/ad9ed2b3-3770-4d98-b6e7-bf348c194970
 - Media keys, Control Center, AirPods and the Dock menu all work. Song-change notifications are there if you want them.
 
 **Your way**
-- Light or dark, any accent colour, and Liquid Glass, Frosted or Solid panels. The window takes its colours from the song.
+- Ten designs plus Classic, each in light and dark, with the theme's own colours or yours. Panels can be Liquid Glass, Frosted or Solid.
+- Titles too long for their place roll by like a signboard, so nothing is cut off for good.
 - Five app icons, from the pink ticket to the first "e", that follow the system's light, dark, clear and tinted styles.
-- A sidebar you can rearrange, rebindable shortcuts, a ⌘K command menu, and two-finger swipes to go back.
+- A slim sidebar you can rearrange, rebindable shortcuts, a ⌘K command menu, and two-finger swipes to go back.
 - A layout that fits anything from full screen to a half-screen tile.
 
 **Extras**
@@ -65,17 +74,17 @@ https://github.com/user-attachments/assets/ad9ed2b3-3770-4d98-b6e7-bf348c194970
 - Signed updates that install themselves.
 
 **On Windows and Linux**
-- A separate app in Rust with the same look: browsing, search, your library, the queue, timed lyrics and media keys. It's an early version, and [this list](desktop/README.md#what-it-can-do) says what it has and what is still Mac-only.
+- A separate app in Rust with the Classic look (the ten designs are Mac-only for now): browsing, search, your library, the queue, timed lyrics and media keys. It's an early version, and [this list](desktop/README.md#what-it-can-do) says what it has and what is still Mac-only.
 
 ## Screenshots
 
 | Home | Now Playing |
 | --- | --- |
-| ![Home](docs/screenshots/home.jpg) | ![Now Playing with synced lyrics](docs/screenshots/nowplaying.jpg) |
-| **Mini player, in each song's colours** | **Search** |
-| ![The mini player with two songs, one blue and one purple](docs/screenshots/players.jpg) | ![Search](docs/screenshots/search.jpg) |
-| **Artist** | **Appearance** |
-| ![Artist page](docs/screenshots/artist.jpg) | ![Appearance settings](docs/screenshots/settings.jpg) |
+| ![Home in the Headliner design](docs/screenshots/home.jpg) | ![The player in the Vinyl design](docs/screenshots/nowplaying.jpg) |
+| **Lyrics** | **Appearance** |
+| ![Synced lyrics in the Setlist design](docs/screenshots/lyrics.jpg) | ![Appearance settings](docs/screenshots/settings.jpg) |
+| **Explore** | **The mini player in every design** |
+| ![Explore](docs/screenshots/explore.jpg) | ![The mini player in all ten designs](docs/screenshots/players.jpg) |
 
 <sub>Taken signed out, with sample content. Artwork belongs to its owners. The lyrics are a traditional folk song.</sub>
 

@@ -6,6 +6,7 @@ enum SidebarItem: Hashable {
     case search
     case liked
     case library(InnerTube.LibrarySection)
+    case libraryHome, speedDial     // pages only the themes have
     case playlist(String, String)   // browseId, title
     case pinned(Route, String)      // route, pinned item id
     case settings
@@ -49,6 +50,12 @@ final class AppModel: ObservableObject {
     @Published var showSignIn = false
     /// Cover art from the first page that loaded, for the welcome screen's backdrop.
     @Published var welcomeArt: [URL] = []
+    /// The songs, albums and playlists those covers belong to.
+    var welcomeItems: [MediaItem] = []
+    /// Covers of songs and artists only: playlist covers have words on them, and moods put their own name on top.
+    @Published var moodArt: [URL] = []
+    /// A cover of its own for a mood, by its name in small letters.
+    var moodCovers: [String: URL] = [:]
     /// True while the launch screen is up: until the first page has loaded (at most a few seconds).
     @Published var launching = Prefs.shared.launchScreen
     private let launchStart = Date()
@@ -118,9 +125,18 @@ final class AppModel: ObservableObject {
     }
     func goHome() { showNowPlaying = false; selection = .home; path = []; forward = [] }
 
-    var canGoBack: Bool { !path.isEmpty }
+    var canGoBack: Bool { !path.isEmpty || parent != nil }
     var canGoForward: Bool { !forward.isEmpty }
-    func goBack() { if let r = path.popLast() { forward.append(r) } }
+    func goBack() { if let r = path.popLast() { forward.append(r) } else if let parent { selection = parent } }
+    /// The page a section belongs to, in the themes: Library for Songs or Albums, Explore for Charts.
+    private var parent: SidebarItem? {
+        if Prefs.shared.look.isClassic { return nil }
+        switch selection {
+        case .library, .liked: return .libraryHome
+        case .charts, .moods, .newReleases: return .explore
+        default: return nil
+        }
+    }
     func goForward() { if let r = forward.popLast() { path.append(r) } }
 
     /// Opens a sidebar entry (built-in page or pinned item).

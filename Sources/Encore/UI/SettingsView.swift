@@ -45,7 +45,30 @@ struct SettingsView: View {
         }
     }
 
+    @Environment(\.look) private var look
+    @Environment(\.colorScheme) private var scheme
+
+    /// The page as the theme draws it, around the same controls.
+    private var themedPage: some View {
+        GeometryReader { g in
+            let d = look.design(scheme), w = g.size.width.rounded(.down)
+            let c = SettingsContent(parts: Section.allCases, chosen: section, choose: { model.settingsSection = $0 },
+                                    controls: AnyView(VStack(alignment: .leading, spacing: 26) { content }.frame(maxWidth: .infinity, alignment: .leading).id(section)))
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 0) { d.settings(c, w, g.size.height).environment(\.topOfPage, true); Color.clear.frame(height: ThemedFeed.end) }.frame(width: w)
+            }
+            .letters(14).paint(d.t.ink)
+        }
+    }
+
     var body: some View {
+        Group { if look.isClassic { classicPage } else { themedPage } }
+        .onChange(of: prefs.lyricsSource) {
+            LyricsService.shared.reload(for: player.current, ytLyricsBrowseId: player.lyricsBrowseId)
+        }
+    }
+
+    private var classicPage: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 30) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -61,18 +84,15 @@ struct SettingsView: View {
             .pagePadding()
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .onChange(of: prefs.lyricsSource) {
-            LyricsService.shared.reload(for: player.current, ytLyricsBrowseId: player.lyricsBrowseId)
-        }
     }
 
     @ViewBuilder private var content: some View {
         switch section {
         case .appearance:
-            AppIconSettings()
-            SettingsCard("Look") {
-                SettingsRow("Appearance") { PillPicker(selection: $prefs.appearance, options: [(.system, "System", "circle.lefthalf.filled"), (.dark, "Dark", "moon.fill"), (.light, "Light", "sun.max.fill")]) }
-                SettingsRow("Panels") { PillPicker(selection: $prefs.glassStyle, options: Prefs.GlassStyle.allCases.map { ($0, $0.rawValue, nil) }) }
+            if look.isClassic { ClassicThemePicker(); AppIconSettings() } else { ThemedAppearance() }
+            SettingsCard(look.isClassic ? "Look" : "Glass and colour") {
+                if look.isClassic { SettingsRow("Appearance") { PillPicker(selection: $prefs.appearance, options: [(.system, "System", "circle.lefthalf.filled"), (.dark, "Dark", "moon.fill"), (.light, "Light", "sun.max.fill")]) } }
+                if look.isClassic { SettingsRow("Panels") { PillPicker(selection: $prefs.glassStyle, options: Prefs.GlassStyle.allCases.map { ($0, $0.rawValue, nil) }) } }
                 if prefs.glassStyle == .liquid {
                     SettingsRow("Sidebar and player bar", detail: "Frosted blurs what's behind them; Liquid Glass keeps them clear and see-through.") {
                         PillPicker(selection: $prefs.barSurface, options: Prefs.BarSurface.allCases.map { ($0, $0.rawValue, nil) })
@@ -88,8 +108,9 @@ struct SettingsView: View {
                     }
                     .font(.system(size: 11))
                     .frame(width: 280)
+                    .orThemed { t in ThemedSlider(label: "Glass transparency", value: Binding(get: { 0.6 - prefs.glassTint }, set: { prefs.glassTint = 0.6 - $0 }), range: 0...0.6, ends: ("Solid", "Clear"), t: t) }
                 }
-                SettingsRow("Accent colour") {
+                if look.isClassic { SettingsRow("Accent colour") {
                     HStack(spacing: 7) {
                         ForEach(Prefs.accents, id: \.0) { name, color in
                             Circle().fill(color).frame(width: 18, height: 18)
@@ -99,10 +120,10 @@ struct SettingsView: View {
                                 .hoverTip(name)
                         }
                     }
-                }
+                } }
                 SettingsRow("Custom colour", detail: "Pick any colour from the colour wheel, or type a hex code like #1DB954.") {
                     HStack(spacing: 10) {
-                        ColorPicker("", selection: Binding(get: { prefs.accentColor }, set: { prefs.setCustomAccent($0) }), supportsOpacity: false)
+                        ColorPicker("", selection: Binding(get: { prefs.chosenAccent }, set: { prefs.setCustomAccent($0) }), supportsOpacity: false)
                             .labelsHidden()
                         HexField(hex: Binding(get: { prefs.customAccentHex }, set: { if Color(hex: $0) != nil { prefs.customAccentHex = $0.uppercased(); prefs.accent = "Custom" } }))
                     }
@@ -121,23 +142,28 @@ struct SettingsView: View {
                             .padding(.horizontal, 10).padding(.vertical, 6)
                             .background(Capsule().fill(Color.primary.opacity(on ? 0.14 : 0.05)))
                             .contentShape(Capsule())
+                            .orThemed { t in PopularColour(name: name, colour: Color(hex: hex) ?? .gray, on: on && prefs.themeUsesAccent, t: t) }
                         }
                         .buttonStyle(.plain)
+                        .accessibilityAddTraits(on ? .isSelected : [])
                     }
                 }
                 .padding(.bottom, 12)
-                SettingsRow("Artwork size") { PillPicker(selection: $prefs.cardSize, options: Prefs.CardSize.allCases.map { ($0, $0.rawValue, nil) }) }
+                if look.isClassic { SettingsRow("Artwork size") { PillPicker(selection: $prefs.cardSize, options: Prefs.CardSize.allCases.map { ($0, $0.rawValue, nil) }) } }
             }
             SettingsCard("Background") {
                 SettingsToggle("Animated artwork background", $prefs.animatedBackground)
                 SettingsRow("Motion") {
                     Slider(value: $prefs.backgroundMotion, in: 0.3...2.5) { EmptyView() } minimumValueLabel: { Text("Calm") } maximumValueLabel: { Text("Lively") }
-                        .frame(width: 280).disabled(!prefs.animatedBackground)
+                        .frame(width: 280)
+                        .orThemed { t in ThemedSlider(label: "Motion", value: $prefs.backgroundMotion, range: 0.3...2.5, ends: ("Calm", "Lively"), t: t) }
+                        .disabled(!prefs.animatedBackground)
                 }
                 SettingsToggle("Follow the cursor (parallax)", $prefs.followCursor)
                 SettingsRow("Dimming") {
                     Slider(value: $prefs.backgroundDim, in: 0.15...0.75) { EmptyView() } minimumValueLabel: { Text("Vivid") } maximumValueLabel: { Text("Dark") }
                         .frame(width: 280)
+                        .orThemed { t in ThemedSlider(label: "Dimming", value: $prefs.backgroundDim, range: 0.15...0.75, ends: ("Vivid", "Dark"), t: t) }
                 }
                 ButtonRow { ResetButton("Reset Appearance") { prefs.resetAppearance() } }
             }
@@ -155,6 +181,7 @@ struct SettingsView: View {
                 SettingsRow("Alignment") { PillPicker(selection: $prefs.lyricsAlign, options: [(.leading, "Left", "text.alignleft"), (.center, "Centre", "text.aligncenter")]) }
                 SettingsRow("Text size") {
                     HStack { Slider(value: $prefs.lyricsSize, in: 22...52, step: 1).frame(width: 240); Text("\(Int(prefs.lyricsSize)) pt").monospacedDigit().frame(width: 46) }
+                        .orThemed { t in ThemedSlider(label: "Text size", value: $prefs.lyricsSize, range: 22...52, step: 1, text: "\(Int(prefs.lyricsSize)) pt", t: t) }
                 }
                 SettingsToggle("Glow on the word being sung", $prefs.lyricsGlow)
                 SettingsToggle("Letters rise as they're sung", $prefs.lyricsLift)
@@ -185,6 +212,12 @@ struct SettingsView: View {
                         Text(String(format: "%+.2f s", prefs.lyricsOffset)).monospacedDigit().frame(width: 60)
                         ResetButton("Reset") { prefs.lyricsOffset = 0 }
                     }
+                    .orThemed { t in
+                        HStack(spacing: 14) {
+                            ThemedSlider(label: "Sync offset", value: $prefs.lyricsOffset, range: -1.0...1.0, step: 0.05, text: String(format: "%+.2f s", prefs.lyricsOffset), t: t)
+                            ResetButton("Reset") { prefs.lyricsOffset = 0 }
+                        }
+                    }
                 }
                 SettingsNote("Positive shows lyrics earlier. Bluetooth headphones usually need about +0.15 to +0.25 s.")
                 ButtonRow {
@@ -206,6 +239,7 @@ struct SettingsView: View {
                             .foregroundStyle(.secondary)
                             .frame(width: 34, alignment: .trailing)
                     }
+                    .orThemed { t in ThemedSlider(label: "Crossfade", value: $player.fadeSeconds, range: 0...12, step: 1, text: player.fadeSeconds > 0 ? "\(Int(player.fadeSeconds)) s" : "Off", t: t) }
                 }
                 SettingsToggle("Smart crossfade", $player.smartFade,
                                detail: "Songs from the same album run straight into each other, and short songs get a shorter crossfade.")
@@ -356,8 +390,8 @@ private struct AnimatedCoverSettings: View {
                 Button("Remove key") { motion.setKey(nil) }.buttonStyle(CapsuleButtonStyle(prominent: false))
             }
         } else {
-            SettingsRow("Key ID", detail: "Optional.") { TextField("10 characters", text: $keyID).textFieldStyle(.roundedBorder).frame(width: 180) }
-            SettingsRow("Team ID") { TextField("10 characters", text: $teamID).textFieldStyle(.roundedBorder).frame(width: 180) }
+            SettingsRow("Key ID", detail: "Optional.") { TextField("10 characters", text: $keyID).textFieldStyle(.roundedBorder).frame(width: 180).orThemed { _ in TextField("10 characters", text: $keyID).modifier(ThemedField()) } }
+            SettingsRow("Team ID") { TextField("10 characters", text: $teamID).textFieldStyle(.roundedBorder).frame(width: 180).orThemed { _ in TextField("10 characters", text: $teamID).modifier(ThemedField()) } }
             SettingsRow("Key file", detail: error ?? "The AuthKey_….p8 file you downloaded when you made the key.") {
                 Button("Choose…", action: chooseKey).buttonStyle(CapsuleButtonStyle(prominent: true))
                     .disabled(keyID.trimmingCharacters(in: .whitespaces).isEmpty || teamID.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -423,9 +457,14 @@ struct UpdatesSettings: View {
 
 /// Settings › Appearance › App Icon: pick the symbol and the look. Automatic follows
 /// macOS: light or dark mode, and the icon style from System Settings › Appearance.
-private struct AppIconSettings: View {
+struct AppIconSettings: View {
     @ObservedObject private var prefs = Prefs.shared
     @State private var systemTick = 0   // re-render previews when macOS's look changes
+
+    static func styleHelp(_ style: Prefs.AppIconStyle) -> String {
+        style == .automatic ? "Matches macOS: light or dark mode, and the icon style in System Settings › Appearance (Default, Dark, Clear or Tinted)."
+            : "The Dock shows this while the app is open; Finder keeps the standard icon."
+    }
 
     var body: some View {
         SettingsCard("App icon") {
@@ -450,9 +489,7 @@ private struct AppIconSettings: View {
                     .accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
-            SettingsRow("Style", detail: prefs.appIconStyle == .automatic
-                        ? "Matches macOS: light or dark mode, and the icon style in System Settings › Appearance (Default, Dark, Clear or Tinted)."
-                        : "The Dock shows this while the app is open; Finder keeps the standard icon.") {
+            SettingsRow("Style", detail: Self.styleHelp(prefs.appIconStyle)) {
                 PillPicker(selection: $prefs.appIconStyle, options: Prefs.AppIconStyle.allCases.map { ($0, $0.rawValue, nil) })
             }
         }
@@ -462,7 +499,7 @@ private struct AppIconSettings: View {
 }
 
 /// One icon, rendered off the main thread.
-private struct IconPreview: View {
+struct IconPreview: View {
     let symbol: IconSymbol
     let look: IconLook
     let tick: Int

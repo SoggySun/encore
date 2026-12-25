@@ -32,6 +32,8 @@ final class WebBridge: NSObject, ObservableObject {
         var muted = false
         var rate: Double = 1
         var hasVideo = false
+        /// YouTube is playing an ad (free accounts); time and duration are the ad's.
+        var ad = false
         /// When `time` was measured (midpoint of the JS round trip).
         var measuredAt = Date()
     }
@@ -380,6 +382,7 @@ final class WebBridge: NSObject, ObservableObject {
             s.muted = d["muted"] as? Bool ?? false
             s.rate = (d["rate"] as? NSNumber)?.doubleValue ?? 1
             s.hasVideo = d["hasVideo"] as? Bool ?? false
+            s.ad = d["ad"] as? Bool ?? false
             if s != self.snapshot { self.snapshot = s }
         }
     }

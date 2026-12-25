@@ -9,9 +9,11 @@ struct ArtistView: View {
     private var player: PlayerController { .shared }
     private var model: AppModel { .shared }
     @State private var subscribed: Bool?
+    @Environment(\.look) private var look
 
     var body: some View {
         AsyncPage(id: browseId, load: { try await InnerTube.shared.artist(browseId) }) { page, _ in
+            if !look.isClassic { themedPage(page) } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 34) {
                     hero(page).padding(.top, ContentView.topBarHeight + 8)
@@ -30,6 +32,43 @@ struct ArtistView: View {
                 }
             }
             .navigationTitle(page.name)
+            }
+        }
+    }
+
+    private func themedPage(_ page: ArtistPage) -> some View {
+        ThemedFeed(key: browseId) { d, w, h in
+            var shelves = page.shelves.filter { !$0.items.isEmpty }
+            func take(_ match: (Shelf) -> Bool) -> Shelf? { shelves.firstIndex(where: match).map { shelves.remove(at: $0) } }
+            let songs = take { PageSection.kind(of: $0.items, style: $0.style) == .songs }.map { PageMaker.section($0) }
+            let albums = take { $0.items.contains { $0.kind == .album } }.map { PageMaker.section($0) }
+            let subscribed = subscribed ?? page.isSubscribed
+            let mix = page.shufflePlaylistId ?? page.radioPlaylistId
+            let top = TopContent(small: page.subscribersText ?? "Artist", title: page.name, sub: "",
+                                 url: page.thumbnail.map { Thumbs.upscale($0, size: 1600) }, round: true,
+                                 actions: PageActions(play: { if let mix { Task { await player.playPlaylist(mix) } } },
+                                                      shuffle: page.radioPlaylistId.map { r in { Task { await player.playPlaylist(r) } } },
+                                                      named: page.channelId.map { id in (subscribed ? "Subscribed" : "Subscribe", { toggleSubscribed(id, subscribed) }) }),
+                                 shuffleLabel: "Radio")
+            return d.artist(ArtistContent(top: top, songs: songs, albums: albums, sections: shelves.map { PageMaker.section($0) }, about: page.description), w, h)
+                + ((page.description ?? "").isEmpty ? [] : [PageRow("about", 120) {
+                    VStack(alignment: .leading, spacing: 12) { d.title("About"); Text(page.description ?? "").letters(14).lineSpacing(4).frame(maxWidth: 760, alignment: .leading).textSelection(.enabled) }
+                        .padding(.horizontal, 28)
+                }])
+        }
+        .navigationTitle(page.name)
+    }
+
+    private func toggleSubscribed(_ channel: String, _ was: Bool) {
+        withAnimation(.easeInOut(duration: 0.2)) { subscribed = !was }
+        Task {
+            do {
+                try await InnerTube.shared.subscribe(channelId: channel, !was)
+                model.flash(was ? "Unsubscribed" : "Subscribed")
+            } catch {
+                subscribed = was
+                model.flash("Couldn't change your subscription. \(error.localizedDescription)")
+            }
         }
     }
 
@@ -66,18 +105,7 @@ struct ArtistView: View {
                             // Subscribe: bright, solid call to action. Subscribed: quiet
                             // glass with a checkmark (tap to unsubscribe).
                             let isSub = subscribed ?? page.isSubscribed
-                            let toggle = {
-                                withAnimation(.easeInOut(duration: 0.2)) { subscribed = !isSub }
-                                Task {
-                                    do {
-                                        try await InnerTube.shared.subscribe(channelId: cid, !isSub)
-                                        model.flash(isSub ? "Unsubscribed" : "Subscribed")
-                                    } catch {
-                                        subscribed = isSub
-                                        model.flash("Couldn't change your subscription. \(error.localizedDescription)")
-                                    }
-                                }
-                            }
+                            let toggle = { toggleSubscribed(cid, isSub) }
                             if isSub {
                                 Button(action: toggle) {
                                     Label { Text("Subscribed") + Text(page.subscribers.map { "  \($0)" } ?? "").foregroundColor(.secondary) }

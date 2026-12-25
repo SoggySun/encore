@@ -42,7 +42,7 @@ struct WindowConfigurator: NSViewRepresentable {
 
     final class TrafficLights: NSObject {
         /// Close button's left edge, and the vertical centre shared with the top bar row.
-        static let left: CGFloat = 20
+        static private(set) var left: CGFloat = 20
         static var centerY: CGFloat = ContentView.topBarHeight / 2
         private static var all: [TrafficLights] = []
 
@@ -53,9 +53,14 @@ struct WindowConfigurator: NSViewRepresentable {
             centerY = y
             all.forEach { $0.apply() }
         }
-        /// Slightly larger than the system's buttons.
-        static let scale: CGFloat = 1.2
-        static let spacing: CGFloat = 24
+        /// Slightly larger than the system's buttons. The themes use the system's size, over their slim sidebar.
+        static private(set) var scale: CGFloat = 1.2
+        static private(set) var spacing: CGFloat = 24
+        static func size(slim: Bool, left x: CGFloat) {
+            guard x != left || (scale == 1) != slim else { return }
+            left = x; scale = slim ? 1 : 1.2; spacing = slim ? 20 : 24
+            all.forEach { $0.apply() }
+        }
         private weak var window: NSWindow?
         private var observers: [NSObjectProtocol] = []
         private var baseSize: NSSize?

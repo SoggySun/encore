@@ -12,8 +12,37 @@ struct UploadsView: View {
     @State private var uploading: (name: String, index: Int, count: Int)?
     @State private var dropTargeted = false
     private var player: PlayerController { .shared }
+    @Environment(\.look) private var look
+
+    private var themedPage: some View {
+        ThemedFeed(key: "uploads|\(tab.rawValue)") { d, w, h in
+            let t = d.t, list = items ?? []
+            let right = HStack(spacing: 8) {
+                Choices(options: InnerTube.UploadsTab.allCases.map { ($0, $0.rawValue) }, chosen: tab, t: t) { tab = $0 }
+                Pill(title: "Upload music", icon: "up", fill: t.ink, text: t.page.color, small: true) { chooseFiles() }.disabled(uploading != nil)
+            }
+            let parts = [PageSection(id: tab.rawValue, title: list.isEmpty ? "" : tab.rawValue, kind: tab == .songs ? .songs : tab == .artists ? .people : .cards, items: list)]
+            var rows = d.listing("Uploads", sub: items == nil ? "" : "\(list.count) \(tab.rawValue.lowercased())", right: AnyView(right), top: nil, parts, w, h)
+            rows.insert(d.extra(PageRow("drop", 120, gap: 42) {
+                DropZone(w: d.room(w) - 56, words: uploading.map { $0.count > 1 ? "Uploading “\($0.name)” (\($0.index) of \($0.count))" : "Uploading “\($0.name)”" }, target: dropTargeted, radius: d.round, t: t)
+                .padding(.horizontal, 28)
+            }, w, h), at: min(1, rows.count))
+            if let error { rows.append(PageRow("error", 300) { ThemedWait(error: error) { self.error = nil; reload += 1 } }) }
+            return rows
+        }
+    }
 
     var body: some View {
+        Group { if look.isClassic { classicPage } else { themedPage } }
+        .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
+            Task { await upload(await Self.fileURLs(from: providers)) }
+            return true
+        }
+        .onChange(of: tab) { items = nil; error = nil }   // never one tab's items under another's name
+        .task(id: "\(tab.rawValue)#\(reload)") { await load() }
+    }
+
+    private var classicPage: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
@@ -47,12 +76,6 @@ struct UploadsView: View {
                     .allowsHitTesting(false)
             }
         }
-        .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
-            Task { await upload(await Self.fileURLs(from: providers)) }
-            return true
-        }
-        .onChange(of: tab) { items = nil; error = nil }   // never one tab's items under another's name
-        .task(id: "\(tab.rawValue)#\(reload)") { await load() }
     }
 
     @ViewBuilder private var content: some View {

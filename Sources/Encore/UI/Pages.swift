@@ -45,13 +45,24 @@ struct ShelvesPage: View {
     @State private var pullStep = 0
     @State private var refreshing = false
     @ObservedObject private var prefs = Prefs.shared
+    @Environment(\.look) private var look
+    /// The song "Pick up where you left off" offers. Read once, so the page's top doesn't change while you listen.
+    @State private var last: Track?
+    /// Sections opened with See all.
+    @State private var expanded: Set<String> = []
+    @ObservedObject private var dial = SpeedDialStore.shared
     private static let pullDistance: CGFloat = 70
     /// Pages already loaded this session, so going back to one shows it at once.
-    @MainActor private static var cache: [String: (page: BrowsePage, at: Date)] = [:]
+    @MainActor private static var cache: [String: (page: BrowsePage, at: Date, signedIn: Bool)] = [:]
 
     var body: some View {
         Group {
-            if let page {
+            if !look.isClassic {
+                if let page {
+                    ThemedFeed(key: "\(id)|\(page.shelves.first?.id.uuidString ?? "")", canLoadMore: continuation != nil || canDiscover,
+                               onNearEnd: { loadMore() }, onPull: { updatePull($0) }) { d, w, h in themedRows(page, d, w, h) }
+                } else { ThemedWait(error: error) { self.error = nil; reload += 1 } }
+            } else if let page {
                 FeedView(rows: rows(for: page),
                          resetKey: "\(id)|\(page.shelves.first?.id.uuidString ?? "")",
                          canLoadMore: continuation != nil || canDiscover,
@@ -75,18 +86,21 @@ struct ShelvesPage: View {
         .overlay(alignment: .top) { pullIndicator }
         .task(id: "\(id)|\(chip?.title ?? "")|\(reload)") {
             defer { if refreshing { withAnimation(.easeOut(duration: 0.25)) { refreshing = false } } }
-            // Refresh (toolbar or sign-in change) gets a new key; pulling down skips the cache.
+            // Refresh gets a new key, pulling down skips the cache, and a copy from before signing in or out doesn't count.
             let m = AppModel.shared
-            let key = "\(id)|\(chip?.title ?? "")|\(m.refreshToken).\(m.openedPageToken)|\(String(describing: m.signedIn))"
+            let key = "\(id)|\(chip?.title ?? "")|\(m.refreshToken).\(m.openedPageToken)"
             // Stale-while-revalidate: show the last copy at once, then fetch a new one
             // unless it's under five minutes old.
-            if !refreshing, let hit = Self.cache[key] {
+            // Right after launch the app doesn't know yet whether you're signed in; the cookies do.
+            var signedIn = m.signedIn ?? false
+            if m.signedIn == nil { signedIn = await WebBridge.shared.hasAuthCookies() }
+            if !refreshing, let hit = Self.cache[key], hit.signedIn == signedIn {
                 show(hit.page)
                 if Date().timeIntervalSince(hit.at) < 300 { return }
             }
             do {
                 let p = try await loader(chip)
-                Self.cache[key] = (p, Date())
+                Self.cache[key] = (p, Date(), signedIn)
                 show(p)
             } catch is CancellationError {
             } catch {
@@ -103,12 +117,61 @@ struct ShelvesPage: View {
     private func show(_ p: BrowsePage) {
         var merged = p
         if chip != nil, let old = page { merged.chips = old.chips }
+        last = PlayerController.shared.current ?? PlayStats.shared.recent(1).first
         page = merged; extra = []; continuation = p.continuation; error = nil
         AppModel.shared.launchFinished()
         if AppModel.shared.welcomeArt.isEmpty {
-            AppModel.shared.welcomeArt = Array(p.shelves.flatMap(\.items).compactMap(\.thumbnail).prefix(40))
+            let items = p.shelves.flatMap(\.items)
+            AppModel.shared.welcomeItems = Array(items.filter { $0.thumbnail != nil }.prefix(40))
+            AppModel.shared.welcomeArt = AppModel.shared.welcomeItems.compactMap(\.thumbnail)
+            AppModel.shared.moodArt = Array(items.filter { $0.kind.isPlayable || $0.kind == .artist }.compactMap(\.thumbnail).prefix(40))
         }
         usedSeeds = []; discoveryExhausted = false; continuationFailures = 0
+    }
+
+    /// The page as the theme draws it.
+    private func themedRows(_ page: BrowsePage, _ d: ThemeDesign, _ w: CGFloat, _ h: CGFloat) -> [PageRow] {
+        let expand = { (id: String) in _ = expanded.insert(id) }
+        switch id {
+        case "home":
+            let dialTiles = dial.tiles(stats: .shared)
+            return d.home(PageMaker.home(page, extra: extra, last: last, dial: dialTiles, expanded: expanded, expand: expand), w, h) + hiddenRow(d.t)
+        case "explore": return d.explore(PageMaker.explore(page, extra: extra, expanded: expanded, expand: expand), w, h)
+        default:
+            let shelves = (page.shelves + extra).filter { !$0.items.isEmpty }
+            var parts = shelves.map { PageMaker.section($0, ranked: id == "charts") }
+            // The chart's own number one, and only that one, stands large.
+            if id == "charts", let first = parts.firstIndex(where: \.ranked) { for i in parts.indices where i != first { parts[i].ranked = false } }
+            let top = id == "new" ? shelves.first?.items.first.map { PageMaker.top($0, small: "New album") } : nil
+            let note = ["charts": "Updated today", "moods": "Endless mixes", "new": "Out this week"][id] ?? ""
+            return d.listing(title, sub: note, right: AnyView(chipPills(page.chips, d.t)), top: top, parts, w, h)
+        }
+    }
+
+    /// The choices some pages offer at the top (a country for Charts, for example).
+    @ViewBuilder private func chipPills(_ chips: [Chip], _ t: Tones) -> some View {
+        if showChips, !chips.isEmpty {
+            HStack(spacing: 8) {
+                ForEach(chips.prefix(5)) { c in
+                    let on = chip?.title == c.title
+                    Pill(title: c.title, fill: on ? t.pill.color : t.soft, text: on ? .ink : t.ink, small: true) { chip = on ? nil : c }
+                }
+            }
+        }
+    }
+
+    /// Brings back sections you hid.
+    private func hiddenRow(_ t: Tones) -> [PageRow] {
+        let names = prefs.hiddenHomeSections
+        guard !names.isEmpty else { return [] }
+        return [PageRow("hidden", 50, gap: 0) {
+            Menu {
+                ForEach(names, id: \.self) { n in Button("Show “\(n)”") { Prefs.shared.hiddenHomeSections.removeAll { $0 == n } } }
+                Divider()
+                Button("Show All") { Prefs.shared.hiddenHomeSections = [] }
+            } label: { PillFace(title: "\(names.count) hidden section\(names.count == 1 ? "" : "s")", icon: "down", fill: t.soft, text: t.ink, small: true) }
+                .menuStyle(.button).buttonStyle(Lively()).menuIndicator(.hidden).fixedSize().frame(maxWidth: .infinity).padding(.vertical, 10)
+        }]
     }
 
     /// The page as feed rows (see FeedView): each is built ahead of time, off-scroll.

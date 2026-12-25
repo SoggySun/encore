@@ -50,10 +50,14 @@ final class Prefs: ObservableObject {
     ]
 
     // Appearance
+    /// The design of the whole app. Classic turns the themes off.
+    @Published var theme: AppTheme { didSet { d.set(theme.rawValue, forKey: "theme") } }
+    /// Themes bring their own colours; on, they are made from the accent colour instead.
+    @Published var themeUsesAccent: Bool { didSet { d.set(themeUsesAccent, forKey: "themeUsesAccent") } }
     @Published var appearance: Appearance { didSet { d.set(appearance.rawValue, forKey: "appearance") } }
-    @Published var accent: String { didSet { d.set(accent, forKey: "accent") } }
+    @Published var accent: String { didSet { d.set(accent, forKey: "accent"); themeUsesAccent = true } }
     /// Used when `accent == "Custom"`: any colour, stored as #RRGGBB.
-    @Published var customAccentHex: String { didSet { d.set(customAccentHex, forKey: "customAccentHex") } }
+    @Published var customAccentHex: String { didSet { d.set(customAccentHex, forKey: "customAccentHex"); themeUsesAccent = true } }
     /// Home sections the user chose to hide (by title).
     @Published var hiddenHomeSections: [String] { didSet { d.set(hiddenHomeSections, forKey: "hiddenHomeSections") } }
     @Published var glassStyle: GlassStyle { didSet { d.set(glassStyle.rawValue, forKey: "glassStyle") } }
@@ -136,6 +140,8 @@ final class Prefs: ObservableObject {
         }
         func b(_ k: String, _ def: Bool) -> Bool { d.object(forKey: k) as? Bool ?? def }
         func n(_ k: String, _ def: Double) -> Double { d.object(forKey: k) as? Double ?? def }
+        theme = s("theme", .headliner)
+        themeUsesAccent = b("themeUsesAccent", false)
         appearance = s("appearance", .dark)
         accent = d.string(forKey: "accent") ?? "Pink"
         customAccentHex = d.string(forKey: "customAccentHex") ?? "#FF4579"
@@ -183,7 +189,15 @@ final class Prefs: ObservableObject {
         swipeGestures = b("swipeGestures", true)
     }
 
-    var accentColor: Color {
+    /// The theme and its colours, for the views (`@Environment(\.look)`).
+    var look: ThemeLook {
+        ThemeLook(theme: theme, palette: themeUsesAccent ? ThemePalette(from: chosenAccent) : theme.colours)
+    }
+
+    /// The colour of buttons and switches: the theme's, or the one chosen in Settings.
+    var accentColor: Color { theme == .classic ? chosenAccent : look.palette.accent }
+
+    var chosenAccent: Color {
         if accent == "Custom" { return Color(hex: customAccentHex) ?? Self.accents[0].1 }
         return Self.accents.first { $0.0 == accent }?.1 ?? Self.accents[0].1
     }
@@ -201,7 +215,7 @@ final class Prefs: ObservableObject {
     var cardWidth: CGFloat { cardSize == .small ? 148 : (cardSize == .large ? 220 : 180) }
 
     func resetAppearance() {
-        appearance = .dark; accent = "Pink"; glassStyle = .liquid; animatedBackground = true
+        appearance = .dark; theme = .headliner; accent = "Pink"; themeUsesAccent = false; glassStyle = .liquid; animatedBackground = true
         backgroundMotion = 1; followCursor = true; backgroundDim = 0.46; cardSize = .medium; showHomeChips = true
         glassTint = 0.12
     }

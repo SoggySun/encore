@@ -7,11 +7,39 @@ import SwiftUI
 struct LibraryView: View {
     let section: InnerTube.LibrarySection
     private var player: PlayerController { .shared }
+    @Environment(\.look) private var look
     /// Items after the first part, loaded in the background.
     @State private var extra: [MediaItem] = []
 
     var body: some View {
-        if section == .uploads { UploadsView() } else { libraryPage }
+        if section == .uploads { UploadsView() } else if look.isClassic { libraryPage } else { themedPage }
+    }
+
+    @State private var filter = ""
+
+    private var themedPage: some View {
+        AsyncPage(id: section.rawValue, load: { try await InnerTube.shared.library(section) }) { page, _ in
+            let all = (page.shelves.flatMap(\.items) + extra).filter { $0.browseId != nil || $0.videoId != nil }
+            let items = filter.isEmpty ? all : all.filter { $0.title.localizedCaseInsensitiveContains(filter) || $0.subtitle.localizedCaseInsensitiveContains(filter) || $0.artistLine.localizedCaseInsensitiveContains(filter) }
+            ThemedFeed(key: section.rawValue) { d, w, h in
+                let t = d.t, songs = all.allSatisfy { $0.videoId != nil }
+                let parts = section == .history && filter.isEmpty
+                    ? page.shelves.map { PageSection(id: $0.id.uuidString, title: $0.title, kind: .songs, items: $0.items) }
+                    : [PageSection(id: "all", title: "", kind: PageSection.kind(of: items, style: songs ? .list : .cards), items: items)]
+                let count = section == .history ? "What you played" : "\(all.count) \(section == .podcasts ? "shows" : section == .subscriptions ? "artists" : section.rawValue.lowercased())"
+                let right = HStack(spacing: 8) {
+                    if songs, section != .history, d.room(w) > 980 {
+                        Pill(title: "Play", icon: "play", fill: t.ink, text: t.page.color, small: true) { player.play(tracks: all.compactMap(\.track)) }
+                        Pill(title: "Shuffle", icon: "shuf", fill: t.soft, text: t.ink, small: true) { player.play(tracks: all.compactMap(\.track), shuffle: true) }
+                    }
+                    if d.room(w) > 720 { FilterPill(text: $filter, t: t) }
+                    if section == .playlists { Pill(title: "New playlist", icon: "plus", fill: t.ink, text: t.page.color, small: true) { AppModel.shared.newPlaylistFor = [] } }
+                }
+                return d.listing(section.rawValue, sub: count, right: AnyView(right), top: nil, parts, w, h)
+                    + (all.isEmpty ? [d.extra(PageRow("empty", 240) { ThemedEmpty(icon: "note", title: "Nothing here yet", text: "Items you add to your YouTube Music library appear here.", t: t) }, w, h)] : [])
+            }
+            .task(id: page.continuation) { await loadRest(from: page.continuation) }
+        }
     }
 
     private var libraryPage: some View {

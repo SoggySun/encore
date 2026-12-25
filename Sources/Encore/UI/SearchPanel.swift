@@ -31,8 +31,14 @@ final class SearchController: ObservableObject {
     /// Everything currently shown, in order, for keyboard navigation.
     var entries: [Entry] {
         if model.searchText.trimmingCharacters(in: .whitespaces).isEmpty { return recents.map(Entry.recent) }
+        if !Prefs.shared.look.isClassic { return recents.prefix(3).map(Entry.recent) + suggestions.prefix(3).map(Entry.suggestion) + items.prefix(5).map(Entry.item) }
         return suggestions.prefix(6).map(Entry.suggestion) + items.prefix(5).map(Entry.item)
     }
+
+    #if DEBUG
+    /// Shows suggestions without asking YouTube or saving anything, for the pictures Snapshot.swift takes.
+    func pretend(recents r: [String], suggestions s: [String], items i: [MediaItem], highlighted n: Int?) { recents = r; suggestions = s; items = i; highlighted = n }
+    #endif
 
     func queryChanged(_ q: String) {
         highlighted = nil
@@ -191,9 +197,50 @@ struct SearchPanel: View {
 
     /// Room left in the window under the field; past it, the list scrolls.
     var maxHeight: CGFloat = .infinity
+    /// Themes: how wide the panel is.
+    var width: CGFloat = 548
     @State private var contentHeight: CGFloat = 0
+    @Environment(\.look) private var look
+    @Environment(\.colorScheme) private var scheme
 
-    var body: some View {
+    var body: some View { if look.isClassic { classic } else { themed } }
+
+    /// On the theme's panel, in the colour of the song that plays.
+    private var themed: some View {
+        ThemedPanel(width: width) {
+            ScrollView(showsIndicators: false) {
+                themedRows.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+            }
+            .scrollDisabled(contentHeight <= maxHeight)
+            .frame(height: min(max(contentHeight, 1), maxHeight), alignment: .top)
+        }
+    }
+
+    private var themedRows: some View {
+        let t = look.tones(scheme), entries = search.entries, typed = !model.searchText.trimmingCharacters(in: .whitespaces).isEmpty
+        return VStack(alignment: .leading, spacing: 0) {
+            if case .recent = entries.first {
+                HStack {
+                    Text("Recent searches").letters(12.5, .bold); Spacer()
+                    if !typed { Button("Clear") { search.clearRecents() }.buttonStyle(Lively()).letters(12.5, .bold) }
+                }
+                .foregroundStyle(t.dim).padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 5)
+            } else if entries.isEmpty, !typed || !search.loading {
+                Text(typed ? "No suggestions" : "Search songs, artists, albums, playlists and podcasts.").letters(13).foregroundStyle(t.dim).padding(12)
+            }
+            ForEach(Array(entries.enumerated()), id: \.element.id) { i, e in
+                if i > 0, Self.group(entries[i - 1]) != Self.group(e) { PanelRule(t: t) }
+                ThemedSearchRow(entry: e, query: model.searchText, on: search.highlighted == i).onHover { if $0 { search.highlighted = i } }
+            }
+        }
+        .padding(.horizontal, 8).padding(.top, 8).padding(.bottom, 12)
+    }
+
+    private static func group(_ e: SearchController.Entry) -> Int {
+        switch e { case .recent: return 0; case .suggestion: return 1; case .item: return 2 }
+    }
+
+    private var classic: some View {
         // Its natural height when that fits, otherwise capped and scrolling,
         // so it never runs past the player bar or the window's bottom edge.
         // Sized to the measured rows: ViewThatFits could fall back to the greedy
@@ -275,7 +322,7 @@ struct SearchEntryRow: View {
                     .frame(width: 32, height: 32)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(item.title).font(.system(size: 13, weight: .medium)).lineLimit(1)
-                    Text(subtitle(item)).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                    Text(Self.subtitle(item)).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
                 if item.kind.isPlayable {
@@ -293,7 +340,7 @@ struct SearchEntryRow: View {
         .onTapGesture { search.choose(entry) }
     }
 
-    private func subtitle(_ item: MediaItem) -> String {
+    static func subtitle(_ item: MediaItem) -> String {
         let kind = item.kind == .unknown ? "" : item.kind.rawValue.capitalized
         let rest = item.kind == .artist ? "" : item.artistLine
         return [kind, rest].filter { !$0.isEmpty }.joined(separator: " · ")
@@ -313,8 +360,35 @@ struct SearchEntryRow: View {
     }
 }
 
+/// One suggestion of the themes: an earlier search, a completion, or a song, album or artist.
+private struct ThemedSearchRow: View {
+    let entry: SearchController.Entry
+    let query: String
+    let on: Bool
+    private var search: SearchController { .shared }
+
+    var body: some View {
+        switch entry {
+        case .recent(let s):
+            PanelLine(icon: "clock", title: Text(s), on: on) { search.choose(entry) } right: { RoundButton(icon: "x", label: "Remove", size: 24, glyph: 14) { search.forget(s) }.padding(.trailing, -5) }
+        case .suggestion(let s):
+            PanelLine(icon: "find", title: Text(s), on: on) { search.choose(entry) } right: { EmptyView() }
+        case .item(let item):
+            Button { search.choose(entry) } label: {
+                PanelSong(item: item, sub: item.kind == .song ? item.artistLine : SearchEntryRow.subtitle(item), on: on) { if item.duration != nil { Length(item: item) } }
+            }
+            .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+        }
+    }
+}
+
 /// Where the search field is, for placing its suggestions panel.
 struct SearchFieldAnchorKey: PreferenceKey {
     static let defaultValue: Anchor<CGRect>? = nil
     static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) { value = value ?? nextValue() }
+}
+
+extension View {
+    /// Says that there's no search field in here, so the window doesn't look through all of it for one each time something moves.
+    func noSearchField() -> some View { preference(key: SearchFieldAnchorKey.self, value: nil) }
 }

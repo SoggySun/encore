@@ -142,6 +142,8 @@ final class PlayerController: ObservableObject {
     @Published var volume: Double = UserDefaults.standard.object(forKey: "volume") as? Double ?? 80
     @Published var muted = false
     @Published private(set) var likeStatus: LikeStatus = .indifferent
+    /// Whether there is a moving picture to show. Many songs have only sound on YouTube.
+    @Published private(set) var hasVideo = false
     @Published var videoMode = false { didSet { bridge.setVideoMode(videoMode); applyLoopMode() } }
     @Published var playbackRate: Double = 1 { didSet { bridge.setRate(playbackRate) } }
     @Published private(set) var history: [Track] = []
@@ -190,6 +192,15 @@ final class PlayerController: ObservableObject {
     var hasNext: Bool { index.map { $0 + 1 < queue.count } ?? false || repeatMode == .all || autoplay }
     var hasPrevious: Bool { current != nil }
 
+    #if DEBUG
+    /// Shows a song as playing without playing anything, for the pictures Snapshot.swift takes.
+    func pretend(queue q: [Track], at i: Int, time: Double, duration: Double, liked: Bool = true) {
+        queue = q; index = i; isPlaying = true; now.isPlaying = true; now.videoId = q[i].videoId
+        shuffle = true; likeStatus = liked ? .like : .indifferent; volume = 65
+        clock.duration = duration; clock.sync(time: time, playing: false, rate: 1)
+    }
+    #endif
+
     init() {
         bridge.$snapshot
             .receive(on: RunLoop.main)
@@ -217,11 +228,23 @@ final class PlayerController: ObservableObject {
 
     // MARK: - Bridge state
 
+    private var adPlaying = false
+
     private func apply(_ s: WebBridge.PlayerSnapshot) {
         guard s.ready else { return }
+        if s.hasVideo != hasVideo { hasVideo = s.hasVideo }
         // Ignore stale snapshots from a previous track right after a load.
         let fresh = isCurrentSong(s.videoId)
         let playing = s.state == 1
+        if s.ad {
+            // An ad before the song: the button follows it, the song's clock and lyrics wait.
+            if Date() >= expectStateUntil, playing != isPlaying { isPlaying = playing; now.isPlaying = playing }
+            clock.sync(time: clock.now(), playing: false, rate: 1)
+            setBuffering(false)
+            if playing, !adPlaying { adPlaying = true; AppModel.shared.flash("An ad is playing. Your song starts after it.") }
+            return
+        }
+        adPlaying = false
         if fresh, playing { failuresInARow = 0 }
         if fresh {
             if s.duration > 0, abs(clock.duration - s.duration) > 0.5 { clock.duration = s.duration }

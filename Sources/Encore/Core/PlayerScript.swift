@@ -85,7 +85,8 @@ extension WebBridge {
           const dur = v && isFinite(v.duration) && v.duration > 0 ? v.duration : (p.getDuration ? p.getDuration() : 0);
           return {
             ready: true,
-            state: p.getPlayerState(),
+            state: adShowing() && v ? (v.paused ? 2 : 1) : p.getPlayerState(),
+            ad: adShowing(),
             time: v ? v.currentTime : p.getCurrentTime(),
             duration: dur || 0,
             videoId: d.video_id || null,

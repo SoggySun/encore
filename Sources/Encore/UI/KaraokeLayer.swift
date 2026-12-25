@@ -253,9 +253,49 @@ final class KaraokeLayerView: NSView {
         self.rects = rects
     }
 
+    /// The next line can start while this one's last word is still sung. The word lights up to its end first.
+    private var finishing: DispatchWorkItem?
+    private var settled: (alpha: Float, blur: CGFloat) = (KaraokeLayerView.unsungAlpha, 0)
+
+    func setState(active: Bool, dimAlpha: Float, blur: CGFloat) {
+        settled = (dimAlpha, blur)
+        if active {
+            finishing?.cancel(); finishing = nil
+        } else if finishing != nil {
+            return
+        } else if isActive, let left = timeLeft() {
+            let work = DispatchWorkItem { [weak self] in self?.finish() }
+            finishing = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + left + 0.1, execute: work)
+            return
+        }
+        apply(active: active, dimAlpha: dimAlpha, blur: blur)
+    }
+
+    private func finish() {
+        finishing?.cancel(); finishing = nil
+        apply(active: false, dimAlpha: settled.alpha, blur: settled.blur)
+    }
+
+    /// Seconds until the last letter is lit, while the line is being sung; nil before, after and while paused.
+    private func timeLeft() -> Double? {
+        guard !wholeLine, let first = letters.map(\.ws).min(), let end = letters.map({ $0.ws + $0.dur }).max() else { return nil }
+        let (now, playing, rate) = songTime()
+        return playing && now > first && now < end ? (end - now) / rate : nil
+    }
+
+    /// Where the song is (with this line's head start), whether it plays, and how fast.
+    private func songTime() -> (Double, Bool, Double) {
+        let (now, playing, rate) = MainActor.assumeIsolated { () -> (Double, Bool, Double) in
+            let p = PlayerController.shared
+            return (p.clock.now() + Prefs.shared.lyricsOffset, p.now.isPlaying && p.clock.rate > 0, max(p.playbackRate, 0.1))
+        }
+        return (now + lead, playing, rate)
+    }
+
     /// Active → each letter becomes its own little stack (halo, dim copy, lit copy) that
     /// rises as one; inactive → just the line's dim text.
-    func setState(active: Bool, dimAlpha: Float, blur: CGFloat) {
+    private func apply(active: Bool, dimAlpha: Float, blur: CGFloat) {
         inactiveAlpha = dimAlpha
         CATransaction.begin()
         CATransaction.setAnimationDuration(0.5)
@@ -475,11 +515,9 @@ final class KaraokeLayerView: NSView {
     /// Re-anchors all Core Animation timelines to the current song position.
     func resync() {
         guard let look, window != nil, isActive else { return }
-        let (clockNow, playing, rate) = MainActor.assumeIsolated { () -> (Double, Bool, Double) in
-            let p = PlayerController.shared
-            return (p.clock.now() + Prefs.shared.lyricsOffset, p.now.isPlaying, max(p.playbackRate, 0.1))
-        }
-        let songNow = clockNow + lead
+        // Paused, or moved elsewhere in the song: a line that was only finishing its last word is done.
+        if finishing != nil, timeLeft() == nil { finish(); return }
+        let (songNow, playing, rate) = songTime()
         let mediaNow = CACurrentMediaTime()
         func media(_ t: Double) -> CFTimeInterval { mediaNow + (t - songNow) / rate }
 

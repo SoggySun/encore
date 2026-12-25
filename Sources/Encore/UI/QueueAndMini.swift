@@ -139,7 +139,20 @@ struct MiniPlayerView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hover = false
 
-    var body: some View {
+    var body: some View { if prefs.look.isClassic { classic } else { themed } }
+
+    /// The theme's own card, tall or a strip, in a clear window.
+    private var themed: some View {
+        ThemedMini(close: { fadeOut { dismissWindow(id: "mini") } }, minimise: { MiniPlayer.window?.miniaturize(nil) }, expand: openFullPlayer)
+            .fixedSize().padding(MiniPlayer.shadowMargin).ignoresSafeArea()
+            .appAccent()
+            .background(FloatingWindow())
+            .background(RoundedWindow(radius: 0, systemShadow: false))
+            // Classic's buttons are somewhere else.
+            .onAppear { MiniPlayer.controlFrames = [:]; MiniPlayer.show() }
+    }
+
+    private var classic: some View {
         ZStack {
             if !prefs.glassMiniPlayers {
                 AmbientBackground(artwork: player.current?.largeArtwork, dim: 0.34, parallax: 0.4, energy: 1.4)
@@ -220,14 +233,15 @@ struct MiniPlayerView: View {
 /// Larger window buttons for the mini player (macOS's own are fixed at 12 pt):
 /// close, minimise, and green opens the full player. Symbols show on hover, like
 /// the system ones.
-private struct MiniWindowButtons: View {
+struct MiniWindowButtons: View {
     let close: () -> Void
     let minimize: () -> Void
     let expand: () -> Void
+    var size: CGFloat = 16, gap: CGFloat = 9
     @State private var hover = false
 
     var body: some View {
-        HStack(spacing: 9) {
+        HStack(spacing: gap) {
             dot(Color(red: 1, green: 0.37, blue: 0.34), "xmark", "Close", close)
             dot(Color(red: 1, green: 0.74, blue: 0.18), "minus", "Minimise", minimize)
             dot(Color(red: 0.16, green: 0.79, blue: 0.25), "arrow.up.left.and.arrow.down.right", "Open full player", expand)
@@ -239,9 +253,9 @@ private struct MiniWindowButtons: View {
         Button(action: action) {
             Circle().fill(color)
                 .overlay(Circle().strokeBorder(.black.opacity(0.18), lineWidth: 0.5))
-                .overlay(Image(systemName: symbol).font(.system(size: 8, weight: .heavy))
+                .overlay(Image(systemName: symbol).font(.system(size: size / 2, weight: .heavy))
                     .foregroundStyle(.black.opacity(0.6)).opacity(hover ? 1 : 0))
-                .frame(width: 16, height: 16)
+                .frame(width: size, height: size)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
@@ -309,13 +323,16 @@ enum MiniPlayer {
 
     static func installKeyHandling() {
         guard monitors.isEmpty else { return }
+        if let m = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp], handler: { e in
+            MainActor.assumeIsolated { dragThemed(e) ? nil : e }
+        }) { monitors.append(m) }
         if let m = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { e in
             MainActor.assumeIsolated {
                 lastClicked = e.window != nil && e.window === window
                 // Drag the mini player from anywhere that isn't a control. (It has no
                 // title bar, and SwiftUI's drag gesture missed most of the card: the
                 // cover is an AppKit view and the gaps between items aren't hit areas.)
-                if lastClicked, e.type == .leftMouseDown, e.clickCount == 1, let w = e.window,
+                if Prefs.shared.look.isClassic, lastClicked, e.type == .leftMouseDown, e.clickCount == 1, let w = e.window,
                    let content = w.contentView, !isOverControl(e.locationInWindow, in: content) {
                     w.performDrag(with: e)
                     return nil
@@ -334,6 +351,35 @@ enum MiniPlayer {
                 }
             }
         }) { monitors.append(m) }
+    }
+
+    /// Where the pointer went down on a theme's card.
+    private static var pressed: NSEvent?
+
+    /// Themes put their buttons anywhere, so there a press becomes a drag of the window once the pointer moves,
+    /// unless it began on a time line. True: the event is used up.
+    private static func dragThemed(_ e: NSEvent) -> Bool {
+        guard !Prefs.shared.look.isClassic, let w = e.window, w === window, let content = w.contentView else { pressed = nil; return false }
+        switch e.type {
+        case .leftMouseDown:
+            pressed = isOverControl(e.locationInWindow, in: content) || isOverTimeLine(e.locationInWindow, in: content) ? nil : e
+        case .leftMouseDragged:
+            guard let start = pressed, hypot(e.locationInWindow.x - start.locationInWindow.x, e.locationInWindow.y - start.locationInWindow.y) > 4 else { return pressed != nil }
+            pressed = nil
+            // Lets go of a button that was pressed, away from it, so nothing happens.
+            if let up = NSEvent.mouseEvent(with: .leftMouseUp, location: NSPoint(x: -500, y: -500), modifierFlags: [], timestamp: e.timestamp, windowNumber: w.windowNumber,
+                                           context: nil, eventNumber: e.eventNumber, clickCount: 1, pressure: 0) { w.sendEvent(up) }
+            w.performDrag(with: start)
+            return true
+        default: pressed = nil
+        }
+        return false
+    }
+
+    /// The kit's time line, or one of a design's own marked with `KeepsPress`.
+    static func isOverTimeLine(_ p: NSPoint, in v: NSView) -> Bool {
+        if v is CAProgressBar.BarView || v is KeepsPress.Mark { return v.convert(v.bounds, to: nil).insetBy(dx: -4, dy: -8).contains(p) }
+        return v.subviews.contains { isOverTimeLine(p, in: $0) }
     }
 
     static func toggle(_ open: OpenWindowAction) {
@@ -394,7 +440,14 @@ struct MenuBarPlayerView: View {
     @Environment(\.openWindow) private var openWindow
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    var body: some View {
+    var body: some View { if prefs.look.isClassic { classic } else { themed } }
+
+    private var themed: some View {
+        ThemedMenuPlayer { WindowOpener.open = WindowOpener.open ?? openWindow; WindowOpener.showMain() }
+            .appAccent().background(RoundedWindow(radius: ThemedMenuPlayer.radius(prefs.look.theme)))
+    }
+
+    private var classic: some View {
         VStack(spacing: 14) {
             HStack(spacing: 12) {
                 // The same breathing cover as the Artwork view and mini player.

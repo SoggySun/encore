@@ -168,7 +168,16 @@ struct PillPicker<Value: Hashable>: View {
         self.tipEdge = tipEdge
     }
 
+    @Environment(\.look) private var look
+    @Environment(\.colorScheme) private var scheme
+
     var body: some View {
+        if look.isClassic || iconOnly || onGlass { classic } else {
+            ThemedPips(chosen: $selection, options: options.map { ($0.value, $0.title) }, t: look.tones(scheme))
+        }
+    }
+
+    private var classic: some View {
         // One continuous track; the selected option slides as a single capsule and
         // a hovered option gets a fainter capsule of the same shape — no seams.
         HStack(spacing: 0) {
@@ -240,19 +249,35 @@ struct CapsuleButtonStyle: ButtonStyle {
         @State private var hover = false
         @Environment(\.isEnabled) private var enabled
         @Environment(\.controlSize) private var size
+        @Environment(\.look) private var look
+        @Environment(\.paint) private var paint
 
-        var body: some View {
-            let large = size == .large || size == .extraLarge
+        var body: some View { if look.isClassic || prominent { classic } else { themed } }
+
+        /// A soft pill, as every small button of the themes.
+        private var themed: some View {
             configuration.label
+                .letters(13, .bold).labelStyle(.titleAndIcon)
+                .padding(.horizontal, size == .small ? 14 : 15).frame(height: size == .small ? 30 : size == .large ? 36 : 34)
+                .background(paint.opacity(hover ? 0.2 : 0.14), in: Capsule()).contentShape(Capsule())
+                .scaleEffect(configuration.isPressed ? 0.96 : 1).opacity(enabled ? 1 : 0.4)
+                .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+                .onHover { hover = $0 }
+        }
+
+        private var classic: some View {
+            let large = size == .large || size == .extraLarge
+            return configuration.label
                 .font(.system(size: large ? 13 : 12, weight: .semibold))
                 .labelStyle(.titleAndIcon)
                 .padding(.horizontal, large ? 16 : 12)
                 .padding(.vertical, large ? 8 : 5)
                 .frame(minHeight: large ? 32 : 26)
-                .foregroundStyle(prominent ? Color.white : Color.primary)
+                .foregroundStyle(prominent ? (look.isClassic ? Color.white : Color(light: "#FFFFFF", dark: "#17131A")) : Color.primary)
                 .background {
                     if prominent {
-                        Capsule().fill(Color.accentColor)
+                        // Themes: black on light grounds, white on dark ones, so it stands out on any colour.
+                        Capsule().fill(look.isClassic ? Color.accentColor : Color(light: "#17131A", dark: "#EDE8EA"))
                     } else {
                         Capsule().fill(Color.primary.opacity(configuration.isPressed ? 0.2 : (hover ? 0.15 : 0.1)))
                     }
@@ -274,7 +299,7 @@ struct CapsuleButtonStyle: ButtonStyle {
 struct AppAccent: ViewModifier {
     @ObservedObject private var prefs = Prefs.shared
     func body(content: Content) -> some View {
-        content.tint(prefs.accentColor).accentColor(prefs.accentColor).preferredColorScheme(prefs.colorScheme)
+        content.environment(\.look, prefs.look).tint(prefs.accentColor).accentColor(prefs.accentColor).preferredColorScheme(prefs.colorScheme)
     }
 }
 extension View { func appAccent() -> some View { modifier(AppAccent()) } }

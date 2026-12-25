@@ -6,7 +6,14 @@ struct ContentView: View {
     @ObservedObject private var sidebarState = SidebarState.shared
     @ObservedObject private var search = SearchController.shared
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.look) private var look
+    @ObservedObject private var screen = PlayerScreen.shared
+    @Environment(\.colorScheme) private var scheme
     @State private var sidebarWidth: CGFloat = Prefs.shared.sidebarWidth
+    /// The full player covers the page. Set once its animation is over: telling a whole page costs a few frames.
+    @State private var covered = false
+    /// The room the sidebar takes from the page.
+    private var sideWidth: CGFloat { look.isClassic ? sidebarWidth + Self.panelGap : SlimSidebar.width }
 
     static let panelGap: CGFloat = 10
     static let topBarHeight: CGFloat = 52
@@ -14,7 +21,12 @@ struct ContentView: View {
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .bottom) {
-                AmbientBackground(artwork: player.current?.largeArtwork, dim: 0.46)
+                if look.isClassic {
+                    AmbientBackground(artwork: player.current?.largeArtwork, dim: 0.46)
+                } else {
+                    PageBackground(t: look.tones(scheme)).ignoresSafeArea()
+                }
+                let themed = !look.isClassic
 
                 // Pages run the full height of the window and scroll underneath the
                 // floating glass top bar and player bar, so the glass shows them through it.
@@ -25,30 +37,35 @@ struct ContentView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     // Content fades out softly as it scrolls up under the top bar (no band, no border).
                     .mask {
-                        VStack(spacing: 0) {
+                        if themed { Color.black } else { VStack(spacing: 0) {
                             Color.clear.frame(height: Self.topBarHeight - 8)
                             LinearGradient(gradient: .easedFade(.black, opacity: 0...1), startPoint: .top, endPoint: .bottom)
                                 .frame(height: 26)
                             Color.black
-                        }
+                        } }
                     }
                     // The page takes its new width at once, then slides from its old spot
                     // in step with the sidebar as one GPU transform (no per-frame layout,
                     // which SwiftUI can't do at 120 fps for a page this rich). Controls on
                     // the right edge counter-slide (`pinnedToTrailingEdge`), and carousels
                     // run wide for the duration, so the right side never lags or shows a gap.
-                    .padding(.leading, model.sidebarVisible ? sidebarWidth + Self.panelGap : 0)
+                    .padding(.leading, model.sidebarVisible ? sideWidth : 0)
                     // The queue floats on top as its own rounded panel; the page stays full
                     // width underneath (only the panel's shape covers it).
-                    .padding(.horizontal, Self.panelGap)
+                    .padding(.horizontal, themed ? 0 : Self.panelGap)
                     .animation(nil, value: model.sidebarVisible)
-                    .environment(\.pageSlide, PageSlide(shown: model.sidebarVisible, distance: sidebarWidth + Self.panelGap))
+                    .environment(\.pageSlide, PageSlide(shown: model.sidebarVisible, distance: sideWidth))
                     .modifier(PanelNudge(progress: model.sidebarVisible ? 1 : 0,
                                          shown: model.sidebarVisible,
-                                         distance: sidebarWidth + Self.panelGap))
+                                         distance: sideWidth))
                     // VoiceOver skips what's out of sight (here: under Now Playing).
-                    .accessibilityHidden(model.showNowPlaying)
+                    .accessibilityHidden(covered)
+                    .task(id: model.showNowPlaying) {
+                        try? await Task.sleep(for: .seconds(0.6))
+                        if !Task.isCancelled { covered = model.showNowPlaying }
+                    }
 
+                if themed { themedFrame(geo.size) } else {
                 ResizableSidebar()
                     .padding(.top, Self.topBarHeight + 6)
                     .padding(.bottom, PlayerBar.height + Self.panelGap * 2)
@@ -85,11 +102,16 @@ struct ContentView: View {
                     Spacer()
                 }
                 .zIndex(0.3)
+                }
 
                 // Video mode: the song's artwork glow behind a 16:9 video with soft
                 // corners and a shadow, rather than a black box.
                 let showVideo = model.showNowPlaying && player.videoMode
-                if showVideo {
+                let place = VideoControls.place(geo.size.width, geo.size.height)
+                if showVideo, themed {
+                    let d = look.design(scheme)
+                    ZStack(alignment: .topLeading) { PageBackground(t: d.t); d.frame(place.width, place.height, AnyView(Color.black)).offset(x: place.minX, y: place.minY) }.zIndex(0.4)
+                } else if showVideo {
                     AmbientBackground(artwork: player.current?.largeArtwork, dim: 0.5, parallax: 0.6)
                         .transition(.opacity.animation(.easeInOut(duration: 0.4)))
                         .allowsHitTesting(false)
@@ -98,10 +120,10 @@ struct ContentView: View {
                 // Music-video surface: always mounted (so the player never moves).
                 VideoHost()
                     .aspectRatio(16 / 9, contentMode: .fit)
-                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                    .shadow(color: .black.opacity(0.55), radius: 40, y: 18)
-                    .padding(.horizontal, 48).padding(.top, 70)
-                    .padding(.bottom, PlayerBar.height + 40)
+                    .clipShape(RoundedRectangle(cornerRadius: themed ? look.design(scheme).videoRadius : 22, style: .continuous))
+                    .shadow(color: .black.opacity(themed ? 0 : 0.55), radius: 40, y: 18)
+                    .padding(.horizontal, themed ? place.minX : 48).padding(.top, themed ? place.minY : 70)
+                    .padding(.bottom, themed ? geo.size.height - place.maxY : PlayerBar.height + 40)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .opacity(showVideo ? 1 : 0)
                     .scaleEffect(showVideo ? 1 : 0.96)
@@ -110,16 +132,23 @@ struct ContentView: View {
                     .zIndex(0.5)
 
                 if model.showNowPlaying {
-                    NowPlayingView()
+                    Group { if themed { ThemedPlayer() } else { NowPlayingView() } }.noSearchField()
                         .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity),
                                                 removal: .move(edge: .bottom).combined(with: .opacity).animation(.easeIn(duration: 0.22))))
                         .zIndex(1)
                 }
 
-                PlayerBar()
-                    .padding(.horizontal, Self.panelGap)
-                    .padding(.bottom, Self.panelGap)
-                    .zIndex(2)
+                if !themed {
+                    PlayerBar()
+                        .padding(.horizontal, Self.panelGap)
+                        .padding(.bottom, Self.panelGap)
+                        .zIndex(2)
+                } else if !model.showNowPlaying || screen.view != .playing && !player.videoMode {
+                    // Under the page; under the whole window in the player's Lyrics and Up next.
+                    let left = model.sidebarVisible && !model.showNowPlaying ? sideWidth : 0
+                    GlassBar(w: geo.size.width - left).padding(.leading, left).padding(.bottom, 18)
+                        .transition(.opacity).zIndex(2)
+                }
 
                 if search.visible {
                     // Click anywhere else to dismiss.
@@ -128,7 +157,10 @@ struct ContentView: View {
                         .zIndex(4)
                 }
 
-                if model.showCommandMenu {
+                // Themes: toast, account, Edit sidebar, Edit Speed Dial, New playlist and the command menu, drawn by the design.
+                if themed { ThemedPanels(w: geo.size.width, h: geo.size.height).zIndex(4.6) }
+
+                if model.showCommandMenu, !themed {
                     Color.black.opacity(0.18)
                         .onTapGesture { model.showCommandMenu = false }
                         .transition(.opacity)
@@ -138,7 +170,7 @@ struct ContentView: View {
                         .zIndex(4.6)
                 }
 
-                if let toast = model.toast {
+                if let toast = model.toast, !themed {
                     HStack(spacing: 14) {
                         Text(toast)
                         if model.toastUndo != nil {
@@ -164,13 +196,13 @@ struct ContentView: View {
                         if search.visible, let anchor {
                             let field = proxy[anchor]
                             // As wide as the field (never cramped), kept inside the window.
-                            let width = min(max(field.width, 340), proxy.size.width - 24)
-                            let x = max(12, min(field.minX, proxy.size.width - width - 12))
+                            let width = look.isClassic ? min(max(field.width, 340), proxy.size.width - 24) : min(548, proxy.size.width - field.minX - 28)
+                            let x = max(12, min(field.minX, proxy.size.width - width - 12)), under: CGFloat = look.isClassic ? 6 : 10
                             // Stops above the player bar.
-                            SearchPanel(maxHeight: max(120, proxy.size.height - field.maxY - 6 - PlayerBar.height - Self.panelGap * 2 - 8))
+                            SearchPanel(maxHeight: max(120, proxy.size.height - field.maxY - under - PlayerBar.height - Self.panelGap * 2 - 8), width: width)
                                 .frame(width: width)
                                 .alignmentGuide(.leading) { _ in -x }
-                                .alignmentGuide(.top) { _ in -(field.maxY + 6) }
+                                .alignmentGuide(.top) { _ in -(field.maxY + under) }
                                 .transition(Motion.popover())
                         }
                     }
@@ -179,7 +211,13 @@ struct ContentView: View {
             .onContinuousHover(coordinateSpace: .local) { phase in
                 if case .active(let p) = phase { PointerTracker.shared.update(p, in: geo.size) }
             }
-            .onChange(of: geo.size.width < 760, initial: true) { _, narrow in SidebarState.shared.fit(narrow: narrow) }
+            .onChange(of: geo.size.width < 760, initial: true) { _, narrow in if look.isClassic { SidebarState.shared.fit(narrow: narrow) } }
+            .onChange(of: model.showQueue) { if model.showQueue, !look.isClassic { model.showQueue = false; screen.toggle(.queue) } }
+            .onChange(of: model.focusSearch) { if model.focusSearch, !look.isClassic { model.showNowPlaying = false; model.selection = .search } }
+            .onChange(of: "\(look.isClassic)\(model.sidebarVisible)\(model.showNowPlaying)", initial: true) {
+                WindowConfigurator.TrafficLights.size(slim: !look.isClassic, left: look.isClassic ? 20 : model.showNowPlaying ? 22 : 15)
+                if !look.isClassic { WindowConfigurator.TrafficLights.align(toRowMidY: model.showNowPlaying ? 32 : WindowPill.middle) }
+            }
         }
         .ignoresSafeArea()
         .background(WindowConfigurator())
@@ -192,8 +230,8 @@ struct ContentView: View {
         .animation(Motion.snappy, value: search.visible)
         .animation(Motion.snappy, value: model.showCommandMenu)
         .sheet(isPresented: $model.showSignIn) { SignInView().appAccent() }
-        .sheet(isPresented: $model.editingSidebar) { EditSidebarView().appAccent() }
-        .sheet(isPresented: Binding(get: { model.newPlaylistFor != nil }, set: { if !$0 { model.newPlaylistFor = nil } })) {
+        .sheet(isPresented: Binding(get: { look.isClassic && model.editingSidebar }, set: { model.editingSidebar = $0 })) { EditSidebarView().appAccent() }
+        .sheet(isPresented: Binding(get: { look.isClassic && model.newPlaylistFor != nil }, set: { if !$0 { model.newPlaylistFor = nil } })) {
             NewPlaylistSheet(videoIds: model.newPlaylistFor ?? []).appAccent()
         }
         .overlay {
@@ -207,25 +245,55 @@ struct ContentView: View {
     }
 }
 
+extension ContentView {
+    /// The frame of the themes: the page fades out at the bottom, the slim sidebar stands at the left.
+    @ViewBuilder fileprivate func themedFrame(_ size: CGSize) -> some View {
+        let t = look.tones(scheme)
+        LinearGradient(stops: [.init(color: t.pageLow.color.opacity(0), location: 0), .init(color: t.pageLow.color.opacity(0.8), location: 0.9)], startPoint: .top, endPoint: .bottom)
+            .frame(height: 120).padding(.leading, model.sidebarVisible ? sideWidth : 0).allowsHitTesting(false).zIndex(0.2)
+        // The window can be dragged by its top edge, above the page.
+        VStack { WindowDragArea().frame(height: 14); Spacer() }.zIndex(0.25)
+        Group {
+            if model.sidebarVisible { SlimSidebar(h: size.height).transition(.move(edge: .leading)) } else { HiddenSidebar(h: size.height) }
+            WindowPill()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .accessibilityHidden(model.showNowPlaying).zIndex(0.3)
+    }
+}
+
 // MARK: - Detail area
 
 struct DetailPane: View {
     @EnvironmentObject var model: AppModel
+    var body: some View {
+        DetailPages(selection: model.selection, path: model.path, tokens: [model.refreshToken, model.openedPageToken], search: model.submittedSearch).equatable()
+    }
+}
+
+/// The page itself. It's only drawn again when one of these changes, not for everything in the app
+/// model: opening the player used to refresh every card on the page under it.
+private struct DetailPages: View, Equatable {
+    let selection: SidebarItem
+    let path: [Route]
+    let tokens: [Int]
+    let search: String
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.selection == b.selection && a.path == b.path && a.tokens == b.tokens && a.search == b.search }
 
     var body: some View {
         VStack(spacing: 0) {
-            NavigationStack(path: $model.path) {
+            NavigationStack(path: Binding(get: { AppModel.shared.path }, set: { AppModel.shared.path = $0 })) {
                 // Pages are transparent (the artwork background shows through), so a
                 // page under a pushed one would show through it. Only the top page is
                 // drawn or hit-tested.
                 root
-                    .id(model.refreshToken)
-                    .opacity(model.path.isEmpty ? 1 : 0)
-                    .allowsHitTesting(model.path.isEmpty)
+                    .id(tokens[0])
+                    .opacity(path.isEmpty ? 1 : 0)
+                    .allowsHitTesting(path.isEmpty)
                     .navigationDestination(for: Route.self) { route in
-                        let top = model.path.last == route
-                        page(for: route)
-                            .id(model.openedPageToken)
+                        let top = path.last == route
+                        page(for: route).noSearchField()
+                            .id(tokens[1])
                             .opacity(top ? 1 : 0)
                             .allowsHitTesting(top)
                             .toolbar(.hidden, for: .windowToolbar)
@@ -247,7 +315,11 @@ struct DetailPane: View {
     }
 
     @ViewBuilder private var root: some View {
-        switch model.selection {
+        if selection == .search { SearchView(query: search) } else { entry.noSearchField() }
+    }
+
+    @ViewBuilder private var entry: some View {
+        switch selection {
         case .home: HomeView().id("home")
         case .explore:
             ShelvesPage(title: "Explore", id: "explore", loader: { _ in try await InnerTube.shared.explore() })
@@ -257,9 +329,11 @@ struct DetailPane: View {
             ShelvesPage(title: "Moods & Genres", id: "moods", loader: { _ in try await InnerTube.shared.moodsAndGenres() })
         case .newReleases:
             ShelvesPage(title: "New Releases", id: "new", loader: { _ in try await InnerTube.shared.newReleases() })
-        case .search: SearchView(query: model.submittedSearch)
+        case .search: EmptyView()
         case .liked: CollectionView(browseId: "VLLM").id("liked")
         case .library(let s): LibraryView(section: s).id(s.rawValue)
+        case .libraryHome: LibraryHome()
+        case .speedDial: SpeedDialPage()
         case .playlist(let id, _): CollectionView(browseId: id).id(id)
         case .pinned(let route, let id): page(for: route).id(id)
         case .settings: SettingsView()

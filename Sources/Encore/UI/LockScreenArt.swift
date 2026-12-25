@@ -76,6 +76,8 @@ final class LockScreenArt {
         p.isReleasedWhenClosed = false
         p.animationBehavior = .none
         p.collectionBehavior = [.stationary, .ignoresCycle, .fullScreenAuxiliary]
+        // Themes: light or dark, as in Settings. Classic is always dark there.
+        if !Prefs.shared.look.isClassic, let scheme = Prefs.shared.colorScheme { p.appearance = NSAppearance(named: scheme == .dark ? .darkAqua : .aqua) }
         let host = NSHostingView(rootView: LockScreenView())
         host.sizingOptions = []
         host.safeAreaRegions = []
@@ -155,7 +157,18 @@ private struct LockScreenView: View {
     @State private var accent = Color.white
     @Namespace private var ns
 
-    var body: some View {
+    var body: some View { if prefs.look.isClassic { classic } else { themed } }
+
+    private var themed: some View {
+        GeometryReader { g in
+            ThemedLock(expanded: $expanded, backdrop: LockBackdrop(artwork: player.current?.largeArtwork, moving: !reduceMotion), clock: LockClock(height: g.size.height).foregroundStyle(.white),
+                       output: RoutePicker().frame(width: 24, height: 24))
+        }
+        .environment(\.look, prefs.look).environmentObject(AppModel.shared)
+        .environmentObject(player).environmentObject(player.clock)
+    }
+
+    private var classic: some View {
         GeometryReader { g in
             let w = g.size.width, h = g.size.height
             let cardWidth = min(max(360, w * 0.26), 460)

@@ -22,10 +22,13 @@ struct CollectionView: View {
     @State private var loadingMore = false
     @State private var confirmDelete = false
     @State private var pageWidth: CGFloat = 900
+    @Environment(\.look) private var look
 
     var body: some View {
         Group {
-            if let page {
+            if !look.isClassic {
+                if let page { themedPage(page) } else { ThemedWait(error: error) { self.error = nil; reload += 1 } }
+            } else if let page {
                 // Native list (NSTableView): rows are recycled as you scroll, so
                 // even thousands of songs scroll at the display's full frame rate.
                 List {
@@ -61,10 +64,16 @@ struct CollectionView: View {
         }
     }
 
+    private func show(_ p: CollectionPage) { page = p; tracks = p.tracks; continuation = p.continuation; saved = p.isSaved }
+
     private func load() async {
+        if page == nil, let kept: CollectionPage = KeptPages.find(browseId) { show(kept) }
         do {
             let p = try await InnerTube.shared.collection(browseId)
-            page = p; tracks = p.tracks; continuation = p.continuation; saved = p.isSaved; error = nil
+            KeptPages.keep(browseId, p)
+            // The same songs as the kept copy: leave them, with any that were loaded since.
+            if let page, page.title == p.title, tracks.prefix(p.tracks.count).map(\.videoId) == p.tracks.map(\.videoId) { saved = p.isSaved } else { show(p) }
+            error = nil
             if browseId == "VLLM" { LikeStore.shared.seedLiked(p.tracks.compactMap(\.videoId)) }
         } catch is CancellationError {
         } catch { if page == nil { self.error = error.localizedDescription } }
@@ -87,6 +96,58 @@ struct CollectionView: View {
 
     /// Header adapts to the page width: side-by-side when there's room,
     /// stacked (cover above details) when the window or pane is narrow.
+    private func themedPage(_ p: CollectionPage) -> some View {
+        ThemedFeed(key: browseId, canLoadMore: continuation != nil, onNearEnd: { loadMore() }) { d, w, h in
+            let shown = filter.isEmpty ? tracks : tracks.filter { $0.title.localizedCaseInsensitiveContains(filter) || $0.artistLine.localizedCaseInsensitiveContains(filter) }
+            let more = p.otherShelves.map { PageMaker.section($0) }
+            var rows: [PageRow]
+            if p.isAlbum {
+                rows = d.album(AlbumContent(top: themedTop(p), tracks: shown, sections: more), w, h)
+            } else {
+                let context = p.playlistId.map { id in PlaylistContext(id: id, editable: p.isEditable) { item in
+                    tracks.removeAll { $0.id == item.id }
+                    page?.tracks.removeAll { $0.id == item.id }
+                } }
+                rows = d.listing(p.title, sub: PageMaker.plain(p.secondSubtitle), right: AnyView(EmptyView()), top: themedTop(p),
+                                 [PageSection(id: "tracks", title: "", kind: .songs, items: shown, playlist: context)] + more, w, h)
+            }
+            // What the playlist is about, and a field to find a song in a long list.
+            if !(p.description ?? "").isEmpty || tracks.count > 24 {
+                let t = d.t, songs = rows.firstIndex { $0.id.hasPrefix("tracks") }
+                var place = songs ?? (rows.firstIndex { $0.id == "head" } ?? 0) + 1
+                // On an album the words go under the cover. Some themes draw the cover and the songs as one piece: then under that.
+                if p.isAlbum, tracks.count <= 24 {
+                    place = (rows.firstIndex { $0.id == "top" || $0.id == "cards" } ?? songs ?? 0) + 1
+                }
+                rows.insert(d.extra(PageRow("about", 38, gap: 22) {
+                    HStack(alignment: .top, spacing: 16) {
+                        Text(p.description ?? "").letters(14).foregroundStyle(t.dim).lineLimit(2).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                        if tracks.count > 24 { FilterPill(text: $filter, t: t, w: 210) }
+                    }
+                    .padding(.horizontal, 28).frame(maxWidth: .infinity)
+                }, w, h), at: min(place, rows.count))
+            }
+            return rows
+        }
+        .environment(\.playSong) { item in
+            guard filter.isEmpty, let i = tracks.filter({ $0.track != nil }).firstIndex(where: { $0.id == item.id }) else { return false }
+            Task { await player.play(current(p), startAt: i) }
+            return true
+        }
+    }
+
+    private func themedTop(_ p: CollectionPage) -> TopContent {
+        let canSave = !p.isEditable && browseId != "VLLM" && !(p.playlistId ?? "").hasPrefix("RD") && p.playlistId != nil
+        // The line above the title says "Album" or "Playlist" already.
+        let kind = p.subtitle.replacingOccurrences(of: "^(Album|Playlist)( • |$)", with: "", options: .regularExpression)
+        let note = PageMaker.plain([kind, p.secondSubtitle].filter { !$0.isEmpty }.joined(separator: " • "))
+        return TopContent(small: p.isAlbum ? "Album by " + p.artists.map(\.name).joined(separator: ", ") : browseId == "VLLM" ? "Your library" : "Playlist", title: p.title, sub: note,
+                          url: p.thumbnail.map { Thumbs.upscale($0, size: 900) },
+                          actions: PageActions(play: { Task { await player.play(current(p)) } }, shuffle: { Task { await player.play(current(p), shuffle: true) } },
+                                               named: p.radioPlaylistId.map { r in ("Radio", { Task { await player.playPlaylist(r) } }) },
+                                               like: canSave ? saved.map { ($0, { toggleSaved(p) }) } : nil, more: AnyView(moreMenu(p))))
+    }
+
     @ViewBuilder private func header(_ p: CollectionPage) -> some View {
         let compact = pageWidth < 700
         // Fixed cover size (it used to jump between 220 and 260 as the page width
@@ -180,23 +241,33 @@ struct CollectionView: View {
                 }
                 .glassButton().controlSize(.large).help("Start Radio")
             }
-            if !p.isEditable, browseId != "VLLM", !(p.playlistId ?? "").hasPrefix("RD"), let pid = p.playlistId, let s = saved {
-                Button {
-                    saved = !s
-                    Task {
-                        do {
-                            try await InnerTube.shared.ratePlaylist(playlistId: pid, saved: !s)
-                            model.flash(!s ? "Added to Library" : "Removed from Library")
-                            model.refreshPlaylists()
-                        } catch {
-                            saved = s
-                            model.flash("Couldn't change your library. \(error.localizedDescription)")
-                        }
-                    }
-                } label: { Image(systemName: s ? "checkmark" : "plus") }
+            if !p.isEditable, browseId != "VLLM", !(p.playlistId ?? "").hasPrefix("RD"), p.playlistId != nil, let s = saved {
+                Button { toggleSaved(p) } label: { Image(systemName: s ? "checkmark" : "plus") }
                     .glassButton().controlSize(.large).help(s ? "Remove from Library" : "Add to Library")
             }
-            Menu {
+            Menu { moreMenu(p) } label: { Image(systemName: "ellipsis") }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 30)
+                .accessibilityLabel("More")
+        }
+        .fixedSize()
+    }
+
+    private func toggleSaved(_ p: CollectionPage) {
+        guard let pid = p.playlistId, let s = saved else { return }
+        saved = !s
+        Task {
+            do {
+                try await InnerTube.shared.ratePlaylist(playlistId: pid, saved: !s)
+                model.flash(!s ? "Added to Library" : "Removed from Library")
+                model.refreshPlaylists()
+            } catch {
+                saved = s
+                model.flash("Couldn't change your library. \(error.localizedDescription)")
+            }
+        }
+    }
+
+    @ViewBuilder private func moreMenu(_ p: CollectionPage) -> some View {
                 Button("Play Next") { withAllTracks(p) { player.playNext($0); model.flash("Playing Next") } }
                 Button("Add to Queue") { withAllTracks(p) { player.addToQueue($0); model.flash("Added to Queue") } }
                 Divider()
@@ -210,11 +281,6 @@ struct CollectionView: View {
                     Divider()
                     Button("Delete Playlist…", role: .destructive) { confirmDelete = true }
                 }
-            } label: { Image(systemName: "ellipsis") }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 30)
-                .accessibilityLabel("More")
-        }
-        .fixedSize()
     }
 
     @ViewBuilder private func trackRows(_ p: CollectionPage) -> some View {

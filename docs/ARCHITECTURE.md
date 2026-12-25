@@ -54,6 +54,15 @@ Timing defaults follow Better Lyrics:
 
 ## Interface (`UI/`)
 
+**Themes (`UI/Themes/`).** `Prefs.look` holds the chosen theme and its palette; the main window hands it down as `@Environment(\.look)`. Views ask `look.isClassic`: Classic draws the original look, and everything else goes through the theme. Classic is the off switch, so its code stays as it was.
+
+- `ThemeDesign.swift` says what a theme can draw: Home, Explore, Library, an album, an artist, Search, Settings, the player screens and the small windows. It is a class with a plain version of each. A theme is one file in `Designs/`, a subclass that replaces the parts it does its own way.
+- The pages collect the content (`HomeContent`, `AlbumContent` and so on) and ask the design for rows. `ThemedPages.swift` shows those rows and builds only the ones near the screen.
+- `Kit.swift`, `PageParts.swift` and `PlayerParts.swift` hold what the themes share: covers, song rows, buttons, sliders, lyrics. `Tones.swift` works out the light and dark colours, `CoverColour.swift` the main colour of a cover, `FitText.swift` titles that shrink or roll, `LiquidGlass.swift` the glass of the player.
+- `OpenSongs.swift` loads the songs of the album a theme shows open on Home. `ThemePreview.swift` draws the small pictures of every theme in Settings from your own Home.
+- Anything that moves for ever (rolling titles, records, bars) runs in Core Animation, not SwiftUI, so it costs almost nothing.
+- `Snapshot.swift` (debug builds only) draws pages to pictures, to compare with the mock-ups: `.build/debug/Encore -snapshot <folder> -data <samples> -themes vinyl -pages home,album -modes dark,light`. Add `-full` for whole pages, `-front` for clear glass, `-wait 12` for the previews in Settings.
+
 | File | Contents |
 | --- | --- |
 | `ContentView.swift` | Window layout: animated background, sidebar, detail pane, queue, floating top bar and player bar, search panel, Now Playing overlay |
@@ -99,6 +108,7 @@ Other parts:
 
 - **Frame-pacing log:** run `defaults write local.ytmusicmac perfLog -bool YES` (add `perfLogAll` to count every frame, not just scrolling). The log is written to `~/Library/Containers/local.ytmusicmac/Data/tmp/perf.log`, along with crossfade decisions.
 - **Sidebar animation benchmark:** with `perfLog` on, posting the distributed notification `local.ytmusicmac.perf.toggleSidebar` toggles the sidebar and logs the frames of that animation.
+- **Opening benchmark:** the notification `local.ytmusicmac.perf.open` opens what its object names (`home`, `explore`, `library`, `playlist:<id>`, `player`, `lyrics`, `queue` or `close`) and logs the frames of the next 0.7 s. `local.ytmusicmac.perf.scrollTest` scrolls the page down and up for 6 s. On a 120 Hz screen a perfect run is 84 and 720 frames.
 - **Launch at an exact window size:** `open build/Encore.app --args -debugWindowSize 1400x900`
 
 ## Windows and Linux

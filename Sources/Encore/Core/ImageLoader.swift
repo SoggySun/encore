@@ -80,7 +80,17 @@ actor ImageLoader {
             kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceThumbnailMaxPixelSize: maxPixel,
         ] as CFDictionary
-        return CGImageSourceCreateThumbnailAtIndex(src, 0, thumbOpts)
+        return CGImageSourceCreateThumbnailAtIndex(src, 0, thumbOpts).map(screenReady)
+    }
+
+    /// The same picture in the pixel layout and colours the screen takes as they are. Any other kind is
+    /// converted by the system on the main thread the moment it appears, which made animations stutter.
+    nonisolated static func screenReady(_ img: CGImage) -> CGImage {
+        let box = CGRect(x: 0, y: 0, width: img.width, height: img.height)
+        guard let c = CGContext(data: nil, width: img.width, height: img.height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return img }
+        c.draw(img, in: box)
+        return c.makeImage() ?? img
     }
 
     nonisolated static let ciContext = CIContext(options: [.useSoftwareRenderer: false])
