@@ -29,8 +29,8 @@
 </p>
 
 <p align="center">
-  <a href="docs/media/encore-1.4.mp4"><img src="docs/media/encore-1.4.webp" width="880" alt="One song playing on while Encore changes through its ten designs"></a><br>
-  <sub><a href="docs/media/encore-1.4.mp4">Watch it with sound</a> (25 seconds). The music is our own version of the traditional song "Bella ciao".</sub>
+  <a href="docs/media/encore-1.4.mp4?raw=true"><img src="docs/media/encore-1.4.webp" width="880" alt="One song playing on while Encore changes through its ten designs"></a><br>
+  <sub><a href="docs/media/encore-1.4.mp4?raw=true">Download it with sound</a> (25 seconds). The music is our own version of the traditional song "Bella ciao".</sub>
 </p>
 
 > [!NOTE]
